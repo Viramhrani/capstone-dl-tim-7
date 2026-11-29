@@ -1,0 +1,201 @@
+{
+  "waktu_audit": "2026-11-28 12:49:45",
+  "kamera_web": {
+    "jumlah_jpg": 19137,
+    "total_ukuran_mb": 1299.36,
+    "baris_kamera_index": 19137,
+    "cocok_jpg_vs_index": true,
+    "missing_kamera_index": 0,
+    "duplikat_berkas": 0,
+    "duplikat_t_host_dt0": 2,
+    "durasi_detik": 1926.36,
+    "dt_median_s": 0.1,
+    "dt_max_s": 0.2365,
+    "baris_jam_csv": 33,
+    "baris_peristiwa_csv": 3
+  },
+  "sesi_meja_16nov": {
+    "jumlah_kondisi": 64,
+    "missing_per_kolom": {
+      "pintu_awal": 64,
+      "pintu_akhir": 64
+    },
+    "duplikat_no": 0,
+    "sebaran_partisipan": {
+      "P01": 8,
+      "P02": 8,
+      "P03": 8,
+      "P04": 8,
+      "P05": 8,
+      "P06": 8,
+      "P07": 8,
+      "P08": 8
+    },
+    "sebaran_latihan": {
+      "angkat kedua lengan": 16,
+      "peregangan pergelangan": 16,
+      "putar bahu": 16,
+      "putar leher pelan": 16
+    },
+    "durasi_min_s": 20.0,
+    "durasi_max_s": 20.001,
+    "sensor_csv": {
+      "label.csv": {
+        "baris": 64,
+        "ukuran_mb": 0.006
+      },
+      "imu.csv": {
+        "baris": 759610,
+        "ukuran_mb": 39.25
+      },
+      "daya.csv": {
+        "baris": 379840,
+        "ukuran_mb": 15.032
+      },
+      "lingkungan.csv": {
+        "baris": 1898,
+        "ukuran_mb": 0.079
+      },
+      "aktuator.csv": {
+        "baris": 297,
+        "ukuran_mb": 0.01
+      },
+      "digital.csv": {
+        "baris": 0,
+        "ukuran_mb": 0.0
+      }
+    }
+  },
+  "peregangan_meja_npz": {
+    "sha256": "302dfbd16c3b421cbf0a91d69b3173d2562c12b078e843f73f5cdba2df9967ef",
+    "data_hash_protokol": "aeda5c2993d852ca51dea5162745d11c",
+    "shape_X": [
+      64,
+      200,
+      36
+    ],
+    "y_min": 8.9,
+    "y_max": 16.4,
+    "nan_X": 0,
+    "duplikat_sekuens": 0,
+    "catatan": "Bertanggal 1 Nov 2026 (15 hari sebelum sesi meja 16 Nov); sedang dipakai protokol aktif."
+  },
+  "pose_sesi_16nov_npz": {
+    "sha256": "fc1f21b2e2596b181fc3deb860e5a91867d4b405eaa7ecb3f6882aaa02736156",
+    "shape_landmarks": [
+      63,
+      200,
+      33,
+      4
+    ],
+    "shape_X_fitur_36": [
+      63,
+      200,
+      36
+    ],
+    "jumlah_kondisi": 63,
+    "kondisi_hilang": [
+      64
+    ],
+    "offset_detik_dipakai": 27.5,
+    "ada_label_y_repetisi": false,
+    "nan_landmarks": 0,
+    "nan_X_fitur_36": 0,
+    "deteksi_persen_mean": 98.54,
+    "deteksi_persen_min": 38.89,
+    "kondisi_deteksi_bawah_90": [
+      {
+        "no": 48,
+        "blok": 6,
+        "partisipan": "P05",
+        "latihan": "putar leher pelan",
+        "ulangan": 2,
+        "jumlah_frame_asli": 199,
+        "deteksi_persen": 76.88,
+        "visibility_atas": 0.9466
+      },
+      {
+        "no": 56,
+        "blok": 7,
+        "partisipan": "P07",
+        "latihan": "putar leher pelan",
+        "ulangan": 2,
+        "jumlah_frame_asli": 198,
+        "deteksi_persen": 38.89,
+        "visibility_atas": 0.8534
+      }
+    ],
+    "ringkasan_per_latihan": [
+      {
+        "latihan": "angkat kedua lengan",
+        "jumlah_kondisi": 16,
+        "deteksi_mean": 99.687,
+        "deteksi_min": 97.0,
+        "visibility_mean": 0.991,
+        "visibility_min": 0.947
+      },
+      {
+        "latihan": "peregangan pergelangan",
+        "jumlah_kondisi": 15,
+        "deteksi_mean": 100.0,
+        "deteksi_min": 100.0,
+        "visibility_mean": 0.997,
+        "visibility_min": 0.99
+      },
+      {
+        "latihan": "putar bahu",
+        "jumlah_kondisi": 16,
+        "deteksi_mean": 99.809,
+        "deteksi_min": 96.95,
+        "visibility_mean": 0.985,
+        "visibility_min": 0.958
+      },
+      {
+        "latihan": "putar leher pelan",
+        "jumlah_kondisi": 16,
+        "deteksi_mean": 94.736,
+        "deteksi_min": 38.89,
+        "visibility_mean": 0.977,
+        "visibility_min": 0.853
+      }
+    ],
+    "nama_fitur_36": [
+      "hidung_dx",
+      "hidung_dy",
+      "telinga_L_dx",
+      "telinga_L_dy",
+      "telinga_R_dx",
+      "telinga_R_dy",
+      "bahu_L_dx",
+      "bahu_L_dy",
+      "bahu_R_dx",
+      "bahu_R_dy",
+      "siku_L_dx",
+      "siku_L_dy",
+      "siku_R_dx",
+      "siku_R_dy",
+      "pergelangan_L_dx",
+      "pergelangan_L_dy",
+      "pergelangan_R_dx",
+      "pergelangan_R_dy",
+      "telunjuk_L_dx",
+      "telunjuk_L_dy",
+      "telunjuk_R_dx",
+      "telunjuk_R_dy",
+      "kelingking_L_rel_dy",
+      "kelingking_R_rel_dy",
+      "sudut_siku_L",
+      "sudut_siku_R",
+      "sudut_bahu_L",
+      "sudut_bahu_R",
+      "sudut_pergelangan_L",
+      "sudut_pergelangan_R",
+      "sudut_telapak_L",
+      "sudut_telapak_R",
+      "kepala_yaw",
+      "kepala_pitch",
+      "kepala_roll",
+      "tinggi_bahu_rel_pinggul"
+    ]
+  }
+}
