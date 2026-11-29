@@ -1,0 +1,7 @@
+=== VERIFIKASI KERANGKA AE (TemporalAE) PADA DATA SIMULASI (#18) ===
+Makna AE (diverifikasi dari Workbench #18): Autoencoder (representasi dari rekonstruksi + penaksir regresi)
+Input simulasi : (16, 190, 36)
+Output recon   : (16, 192, 36) (dipotong ke [:, :190, :] saat hitung MSE)
+Output regresi : (16,)
+Jumlah param   : 12,733
+Status #18     : PASS (0 NaN)
