@@ -1,0 +1,64 @@
+no,blok,partisipan,latihan,ulangan,jumlah_frame_asli,deteksi_persen,visibility_atas
+1,1,P06,peregangan pergelangan,2,198,100.0,0.9945
+2,1,P06,putar leher pelan,1,198,100.0,0.9877
+3,1,P06,putar leher pelan,2,199,100.0,0.9866
+4,1,P06,angkat kedua lengan,2,199,100.0,0.9948
+5,1,P06,angkat kedua lengan,1,200,100.0,0.9957
+6,1,P06,putar bahu,1,199,100.0,0.9927
+7,1,P06,putar bahu,2,198,100.0,0.9923
+8,1,P06,peregangan pergelangan,1,200,100.0,0.9972
+9,2,P08,angkat kedua lengan,2,198,100.0,0.9959
+10,2,P08,putar leher pelan,2,200,100.0,0.9913
+11,2,P08,putar leher pelan,1,200,100.0,0.9865
+12,2,P08,putar bahu,2,198,100.0,0.9873
+13,2,P08,angkat kedua lengan,1,199,100.0,0.995
+14,2,P08,peregangan pergelangan,1,200,100.0,0.9993
+15,2,P08,peregangan pergelangan,2,198,100.0,0.9996
+16,2,P08,putar bahu,1,198,100.0,0.9846
+17,3,P04,putar bahu,2,199,100.0,0.9855
+18,3,P04,peregangan pergelangan,2,200,100.0,0.9973
+19,3,P04,peregangan pergelangan,1,199,100.0,0.9975
+20,3,P04,putar leher pelan,1,199,100.0,0.9966
+21,3,P04,putar bahu,1,199,100.0,0.9866
+22,3,P04,putar leher pelan,2,199,100.0,0.9966
+23,3,P04,angkat kedua lengan,2,200,100.0,0.9973
+24,3,P04,angkat kedua lengan,1,200,97.0,0.9467
+25,4,P03,peregangan pergelangan,2,199,100.0,0.9903
+26,4,P03,angkat kedua lengan,2,200,100.0,0.9855
+27,4,P03,peregangan pergelangan,1,197,100.0,0.9972
+28,4,P03,putar leher pelan,2,200,100.0,0.9882
+29,4,P03,putar bahu,1,198,100.0,0.9787
+30,4,P03,angkat kedua lengan,1,199,100.0,0.9892
+31,4,P03,putar leher pelan,1,199,100.0,0.9898
+32,4,P03,putar bahu,2,197,96.95,0.958
+33,5,P02,putar leher pelan,1,197,100.0,0.9877
+34,5,P02,putar leher pelan,2,200,100.0,0.985
+35,5,P02,putar bahu,2,199,100.0,0.9877
+36,5,P02,peregangan pergelangan,1,198,100.0,0.9962
+37,5,P02,angkat kedua lengan,2,198,100.0,0.9906
+38,5,P02,putar bahu,1,200,100.0,0.9905
+39,5,P02,peregangan pergelangan,2,200,100.0,0.996
+40,5,P02,angkat kedua lengan,1,199,97.99,0.9918
+41,6,P05,angkat kedua lengan,2,199,100.0,0.9941
+42,6,P05,putar bahu,2,200,100.0,0.9826
+43,6,P05,angkat kedua lengan,1,199,100.0,0.9914
+44,6,P05,putar bahu,1,196,100.0,0.9851
+45,6,P05,peregangan pergelangan,2,199,100.0,0.9973
+46,6,P05,peregangan pergelangan,1,198,100.0,0.9988
+47,6,P05,putar leher pelan,1,199,100.0,0.973
+48,6,P05,putar leher pelan,2,199,76.88,0.9466
+49,7,P07,putar leher pelan,1,200,100.0,0.9904
+50,7,P07,putar bahu,2,199,100.0,0.9895
+51,7,P07,angkat kedua lengan,2,198,100.0,0.9956
+52,7,P07,peregangan pergelangan,1,198,100.0,0.9995
+53,7,P07,putar bahu,1,200,100.0,0.9897
+54,7,P07,peregangan pergelangan,2,200,100.0,0.9996
+55,7,P07,angkat kedua lengan,1,200,100.0,0.9973
+56,7,P07,putar leher pelan,2,198,38.89,0.8534
+57,8,P01,peregangan pergelangan,1,197,100.0,0.999
+58,8,P01,putar leher pelan,1,200,100.0,0.9888
+59,8,P01,putar bahu,2,199,100.0,0.9882
+60,8,P01,angkat kedua lengan,2,199,100.0,0.995
+61,8,P01,putar leher pelan,2,198,100.0,0.976
+62,8,P01,putar bahu,1,198,100.0,0.9844
+63,8,P01,angkat kedua lengan,1,198,100.0,0.9941

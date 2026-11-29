@@ -1,0 +1,19 @@
+=== 1. UNIT TEST PEMOTONG JENDELA (#4) ===
+test_jendela_geser (tests.test_pemotong_jendela.TestPemotongJendela.test_jendela_geser) ... ok
+test_jendela_terlalu_panjang (tests.test_pemotong_jendela.TestPemotongJendela.test_jendela_terlalu_panjang) ... ok
+test_potong_detik_awal (tests.test_pemotong_jendela.TestPemotongJendela.test_potong_detik_awal) ... ok
+test_potong_detik_awal_invalid (tests.test_pemotong_jendela.TestPemotongJendela.test_potong_detik_awal_invalid) ... ok
+test_split_partisipan (tests.test_pemotong_jendela.TestPemotongJendela.test_split_partisipan) ... ok
+test_split_partisipan_kosong (tests.test_pemotong_jendela.TestPemotongJendela.test_split_partisipan_kosong) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 2.675s
+
+OK
+
+=== 2. VERIFIKASI PROTOKOL src.protokol.data.muat() ===
+X_train : (40, 190, 36) | y_train: (40,) | mean=0.000000 | std=0.999986
+X_val   : (8, 190, 36) | y_val  : (8,) | mean=-0.0945 | std=1.2189
+X_test  : (16, 190, 36) | y_test : (16,) (holdout P07-P08 terkunci Sprint 1)
+data_hash (split:2026): aeda5c2993d852ca51dea5162745d11c
+Status #4: PASS (bebas NaN/Inf, trim 10 frame aktif, normalisasi murni dari data latih)

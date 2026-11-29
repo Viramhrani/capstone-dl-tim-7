@@ -1,0 +1,31 @@
+{
+  "manifest_aktif": {
+    "sumber": "https://github.com/sains-data/capstone-dl-2026-starter",
+    "berkas": [
+      "data/peregangan_meja.npz"
+    ],
+    "catatan": "Dataset primer Tim 7: Penghitung repetisi peregangan meja kerja. 8 Partisipan (P01-P08), 4 jenis latihan, 2 ulangan, rekaman 20 detik @ 10 fps (200 frame x 36 fitur pose sendi)."
+  },
+  "data_hash_split_2026": "aeda5c2993d852ca51dea5162745d11c",
+  "split_partisipan": {
+    "latih": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+    ],
+    "validasi": [
+      "P06"
+    ],
+    "uji_holdout": [
+      "P07",
+      "P08"
+    ]
+  },
+  "aturan_praproses": {
+    "trimming_awal": "10 frame pertama (1,0 detik pada 10 fps) dibuang -> 190 frame",
+    "normalisasi": "z-score dihitung HANYA dari data latih P01-P05",
+    "evaluasi_uji": "Sekali pada Sprint 2 (--final) oleh Penjaga Data"
+  }
+}

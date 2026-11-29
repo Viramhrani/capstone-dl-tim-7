@@ -1,0 +1,37 @@
+{
+  "nim": "123450073",
+  "model": "ae",
+  "seed": 1,
+  "data_hash": "aeda5c2993d852ca51dea5162745d11c",
+  "jumlah_parameter": 12733,
+  "est_fp32_kb": 49.7,
+  "latensi_inferensi_ms": 5.015,
+  "best_epoch": 30,
+  "total_epoch_jalan": 50,
+  "durasi_latih_detik": 42.68,
+  "val_mae": 0.254507,
+  "val_rmse": 0.328985,
+  "val_r2": 0.978778,
+  "n_val": 8,
+  "n_test": 0,
+  "y_val_aktual": [
+    9.3,
+    9.5,
+    12.3,
+    12.1,
+    13.5,
+    13.7,
+    15.7,
+    15.5
+  ],
+  "pred_val_ae": [
+    9.9973,
+    9.5024,
+    11.8922,
+    11.8439,
+    13.674,
+    13.8897,
+    15.4155,
+    15.5242
+  ]
+}

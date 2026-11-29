@@ -1,0 +1,10 @@
+sumber,format,jumlah_item,ukuran_mb,status_mutu
+tim07_web-20261116-155020-4dc5/kamera,"JPG (640x480 RGB, 10 fps)",19137,1299.36,"Utuh (0 hilang, 0 rusak; 2 pasang dt=0 di luar 64 kondisi)"
+tim07_sesi-20261116-155014/label.csv,CSV,64,0.006,Lengkap
+tim07_sesi-20261116-155014/imu.csv,CSV,759610,39.25,Lengkap
+tim07_sesi-20261116-155014/daya.csv,CSV,379840,15.032,Lengkap
+tim07_sesi-20261116-155014/lingkungan.csv,CSV,1898,0.079,Lengkap
+tim07_sesi-20261116-155014/aktuator.csv,CSV,297,0.01,Lengkap
+tim07_sesi-20261116-155014/digital.csv,CSV,0,0.0,Kosong (tidak dipakai)
+capstone-dl-tim-7/data/peregangan_meja.npz,NPZ (64x200x36 float32),64,1.638,"0 NaN, 0 duplikat; tanggal 1 Nov (sebelum sesi 16 Nov)"
+capstone-dl-tim-7/data/pose_sesi_16nov.npz,NPZ (63x200x33x4 + 63x200x36),63,7.276,0 NaN; #64 terpotong (offset +27.5s); 2 kondisi deteksi <90%; belum ada y
