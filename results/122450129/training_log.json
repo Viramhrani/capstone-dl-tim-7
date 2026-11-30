@@ -2,11 +2,15 @@
   "model": "cnn",
   "nim": "122450129",
   "seed": 1,
-  "arsitektur": "4 x Conv1d + BatchNorm + ReLU (dilation 1,2,4,8) + AdaptiveAvgPool1d(12) + MLP",
-  "epoch_maks": 140,
-  "patience": 30,
-  "best_epoch": 52,
-  "best_val_mae": 0.196114,
-  "durasi_detik": 39.5,
-  "catatan": "Checkpoint terbaik dipilih dari validation MAE; data uji P07/P08 tidak dipakai pada Sprint 1."
+  "tugas": "klasifikasi",
+  "arsitektur": "3 x Conv1d multi-dilation (1,2,4) + BatchNorm + DualPool(avg+max, 4 bin) + MLP(384->64->4)",
+  "epoch_maks": 120,
+  "patience": 25,
+  "durasi_detik": 28.6,
+  "best_epoch": 4,
+  "best_val_macro_f1": 0.935863,
+  "best_val_acc": 0.9375,
+  "parameter": 45636,
+  "latensi_ms": 9.313,
+  "catatan": "Sprint 1 klasifikasi 4 latihan pada pose 33 titik asli 16 Nov; data uji P07-P08 tidak dipakai."
 }

@@ -1,43 +1,39 @@
-# Catatan Model 1D-CNN (NIM: 122450129 - Vira Putri Maharani)
+# Catatan Model 1D-CNN (NIM: 122450129 — Vira Putri Maharani)
 
-## Arsitektur Model
-- **Jalur:** CNN (1D Temporal Convolution)
-- **Input:** Urutan pose `[N, 190, 36]` (190 langkah waktu setelah trimming 1 detik pertama, 36 fitur sudut sendi).
-- **Struktur:** 4 blok `Conv1d(kernel=5)` dengan dilation bertingkat 1, 2, 4, dan 8; setiap blok memakai BatchNorm dan ReLU. Output konvolusi dipertahankan ke **12 bin waktu** melalui `AdaptiveAvgPool1d(12)`, lalu diratakan dan dilewatkan ke MLP `288 → 96 → 1` dengan dropout 0,3.
-- **Alasan 12 bin waktu:** jumlah repetisi adalah **jumlah siklus**, bukan rata-rata amplitudo. Global Average Pooling (GAP) membuang informasi jumlah siklus sehingga model GAP 2 lapis hanya mencapai val_MAE 3,609. Dengan mempertahankan 12 bin waktu, model masih dapat menghitung pola berulang sekaligus tetap ringkas.
+## Arsitektur Model (`TemporalCNN`)
+- **Jalur:** CNN (1D Temporal Multi-Dilation Convolution — Modul 05)
+- **Masukan:** Klip pose 33 titik MediaPipe ter-ringkas `[N, 40, 36]` (`4,0` detik @ `10 fps`, `36` fitur biomekanik tubuh atas) dari sesi primer asli 16 Nov 2026.
+- **Struktur:**
+  1. `Conv1d(36 → 32, kernel=5, padding=2, dilation=1) + BatchNorm1d + ReLU + Dropout1d(0,15)`
+  2. `Conv1d(32 → 48, kernel=5, padding=4, dilation=2) + BatchNorm1d + ReLU + Dropout1d(0,15)`
+  3. `Conv1d(48 → 48, kernel=3, padding=4, dilation=4) + BatchNorm1d + ReLU`
+  4. **Dual Temporal Pooling:** `AdaptiveAvgPool1d(4)` digabung dengan `AdaptiveMaxPool1d(4)` (`384` fitur) untuk mempertahankan pola rata-rata postur sekaligus puncak ekskursi sendi pada 4 segmen waktu.
+  5. **Kepala Klasifikasi:** `Dropout(0,30) → Linear(384 → 64) → ReLU → Dropout(0,20) → Linear(64 → 4)`.
+- **Jumlah parameter:** **`45.636`** (`~178 KB` FP32) · **Latensi inferensi CPU:** **`9,31 ms/klip`**.
 
-## Alasan Optimizer & Loss
-- **Optimizer:** AdamW, learning rate `1e-3`, weight decay `1e-4`, cosine annealing, batch 8.
-- **Loss:** L1 Loss (MAE), selaras dengan metrik evaluasi utama kasus ini.
-- **Early stopping:** maksimum 140 epoch, patience 30, checkpoint terbaik dipilih berdasarkan validation MAE. Data uji P07/P08 tidak digunakan pada Sprint 1.
+## Alasan Optimizer, Loss, dan Early Stopping
+- **Optimizer:** `AdamW(lr=1e-3, weight_decay=1e-3)` + `CosineAnnealingLR(T_max=120)` + `clip_grad_norm_(2,0)`, `batch_size=32`.
+- **Loss:** `CrossEntropyLoss(label_smoothing=0,05)` untuk mencegah kepercayaan berlebih pada 4 partisipan latih (`P01–P04`).
+- **Early stopping:** maksimum `120` epoch, `patience=25`, memilih checkpoint dengan `val_macro_f1` tertinggi pada validasi `P05–P06`. Data uji `P07–P08` tidak disentuh (`n_test = 0`).
 
-## Regularisasi & Augmentasi
-- Batch Normalization pada setiap blok konvolusi.
-- Dropout 0,3 pada kepala regresi dan weight decay AdamW.
-- Augmentasi ringan untuk 40 sampel latih: pergeseran waktu ±8 frame, noise Gaussian 0,008, dan channel dropout 4%.
+## Regularisasi & Augmentasi (Khusus Batch Latih)
+- `BatchNorm1d`, `Dropout1d(0,15)`, `Dropout(0,30/0,20)`, `weight_decay=1e-3`, dan `label_smoothing=0,05`.
+- Augmentasi khusus data latih: geser waktu acak `±3` frame (`torch.roll`), skala amplitudo `0,90–1,10`, derau Gaussian `0,03`, dan *channel dropout* `5%`.
 
-## Pencarian Hyperparameter / Arsitektur
-| Konfigurasi | Val MAE | Catatan |
-|---|---:|---|
-| Event-CNN sigmoid (sum probabilitas) | 1,2400 | under-estimasi, sinyal event tidak stabil |
-| Event-CNN ReLU (sum aktivasi) | 1,1297 | lebih baik, tetapi masih jauh dari baseline |
-| CNN + avg/max/std pooling | 0,2831 | cukup baik, tetapi membuang urutan temporal |
-| **CNN + 12-bin temporal pooling** | **0,1961** | arsitektur final, seed 1 |
-| Baseline ridge non-DL | 0,3382 | pembanding tim |
+## Hasil Sprint 1 (`seed = 1`, `data_hash = 6ba5043ae5c45b7be5631417843f7733`)
+| Pembanding | `val_macro_f1` | `val_acc` | Voting Kondisi (14) | Latensi (ms) |
+|---|---:|---:|---:|---:|
+| **1D-CNN Multi-Dilation (`122450129`)** | **0,9359** | **0,9375** | 13/14 (0,9286) | **9,31** |
+| Baseline Starter (MLP) | 0,8848 | 0,8839 | 14/14 (1,0000) | - |
+| Pembanding Non-DL (RF 180 fitur) | 0,9726 | 0,9732 | 14/14 (1,0000) | 184,18 |
 
-## Ablation
-1. **GAP → 12-bin temporal pooling:** val_MAE turun dari 3,609 (CNN GAP 2 lapis yang dilatih penuh) menjadi 0,196 pada seed 1.
-2. **Dilation 1/2/4/8:** memperluas receptive field tanpa menambah kedalaman berlebihan, sehingga satu filter dapat menangkap beberapa siklus repetisi.
-3. **Early stopping:** pada eksperimen tanpa early stopping, val_MAE memburuk setelah epoch 90 karena overfitting pada 40 sampel latih.
+- **F1 per kelas:** `angkat kedua lengan = 0,9846`, `peregangan pergelangan = 0,9796`, `putar bahu = 0,8955`, `putar leher pelan = 0,8837`.
+- **Analisis kesalahan:** Satu-satunya kondisi meleset adalah **Kondisi `#47` (`P05`, `putar leher pelan` → `putar bahu`, `5/8` klip)**. Statistik z-score menunjukkan fitur jangkar `bahu_L_dx/bahu_R_dx` melonjak hingga `171,76` pada `#47`, mengganggu statistik berjalan `BatchNorm1d`.
+- **Rencana ablasi Sprint 2:** (1) mengganti `BatchNorm1d → GroupNorm/LayerNorm` agar tahan pergeseran partisipan, (2) membandingkan multi-dilation `(1,2,4)` vs konvolusi standar `(1,1,1)` pada 3 seed (`1, 2, 3`), dan (3) ekspor ONNX.
 
-## Reproduksi
+## Reproduksi & Uji Asap
 ```bash
+python models/122450129/uji_simulasi.py
 python models/122450129/run.py --seed 1
 ```
-Keluaran: `results/122450129/metrics.json`, `results/122450129/pred_val.npy`, dan `results/122450129/training_log.json`.
-
-Uji asap kerangka pada data simulasi: `python models/122450129/uji_simulasi.py`
-(lihat `UJI_SIMULASI.md`).
-
-## Catatan Integritas
-Fallback ridge NumPy pada versi lama **dihapus** karena bukan CNN dan menghasilkan metrik yang tidak merepresentasikan jalur CNN. Model sekarang mewajibkan PyTorch; requirements tim sudah memuat `torch>=2.2`.
+Keluaran: `results/122450129/metrics.json`, `pred_val.npy`, dan `training_log.json`.
