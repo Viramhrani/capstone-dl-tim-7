@@ -1,0 +1,612 @@
+{
+  "data_hash": "6ba5043ae5c45b7be5631417843f7733",
+  "tugas": "klasifikasi",
+  "n_val_klip": 112,
+  "n_val_kondisi": 14,
+  "partisipan_val": [
+    "P05",
+    "P06"
+  ],
+  "nama_kelas": [
+    "angkat kedua lengan",
+    "peregangan pergelangan",
+    "putar bahu",
+    "putar leher pelan"
+  ],
+  "model": {
+    "baseline": {
+      "jalur": "baseline",
+      "seed": 1,
+      "val_acc": 0.883929,
+      "val_macro_f1": 0.88475,
+      "per_kelas": [
+        {
+          "kelas": 0,
+          "nama": "angkat kedua lengan",
+          "dukungan": 32,
+          "tp": 32,
+          "fp": 8,
+          "fn": 0,
+          "precision": 0.8,
+          "recall": 1.0,
+          "f1": 0.8889
+        },
+        {
+          "kelas": 1,
+          "nama": "peregangan pergelangan",
+          "dukungan": 24,
+          "tp": 21,
+          "fp": 3,
+          "fn": 3,
+          "precision": 0.875,
+          "recall": 0.875,
+          "f1": 0.875
+        },
+        {
+          "kelas": 2,
+          "nama": "putar bahu",
+          "dukungan": 32,
+          "tp": 25,
+          "fp": 1,
+          "fn": 7,
+          "precision": 0.9615,
+          "recall": 0.7812,
+          "f1": 0.8621
+        },
+        {
+          "kelas": 3,
+          "nama": "putar leher pelan",
+          "dukungan": 24,
+          "tp": 21,
+          "fp": 1,
+          "fn": 3,
+          "precision": 0.9545,
+          "recall": 0.875,
+          "f1": 0.913
+        }
+      ],
+      "confusion_matrix": [
+        [
+          32,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          21,
+          1,
+          1
+        ],
+        [
+          4,
+          3,
+          25,
+          0
+        ],
+        [
+          3,
+          0,
+          0,
+          21
+        ]
+      ],
+      "per_partisipan": {
+        "P05": {
+          "n_klip": 56,
+          "benar": 50,
+          "acc": 0.892857
+        },
+        "P06": {
+          "n_klip": 56,
+          "benar": 49,
+          "acc": 0.875
+        }
+      },
+      "ringkas_kondisi": {
+        "kondisi_benar": 14,
+        "kondisi_total": 14,
+        "akurasi_kondisi": 1.0
+      },
+      "kondisi_salah": []
+    },
+    "pembanding_rf": {
+      "jalur": "non-dl-rf",
+      "seed": 1,
+      "val_acc": 0.973214,
+      "val_macro_f1": 0.972571,
+      "per_kelas": [
+        {
+          "kelas": 0,
+          "nama": "angkat kedua lengan",
+          "dukungan": 32,
+          "tp": 30,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9375,
+          "f1": 0.9677
+        },
+        {
+          "kelas": 1,
+          "nama": "peregangan pergelangan",
+          "dukungan": 24,
+          "tp": 23,
+          "fp": 1,
+          "fn": 1,
+          "precision": 0.9583,
+          "recall": 0.9583,
+          "f1": 0.9583
+        },
+        {
+          "kelas": 2,
+          "nama": "putar bahu",
+          "dukungan": 32,
+          "tp": 32,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.9697,
+          "recall": 1.0,
+          "f1": 0.9846
+        },
+        {
+          "kelas": 3,
+          "nama": "putar leher pelan",
+          "dukungan": 24,
+          "tp": 24,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.96,
+          "recall": 1.0,
+          "f1": 0.9796
+        }
+      ],
+      "confusion_matrix": [
+        [
+          30,
+          1,
+          1,
+          0
+        ],
+        [
+          0,
+          23,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          32,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          24
+        ]
+      ],
+      "per_partisipan": {
+        "P05": {
+          "n_klip": 56,
+          "benar": 55,
+          "acc": 0.982143
+        },
+        "P06": {
+          "n_klip": 56,
+          "benar": 54,
+          "acc": 0.964286
+        }
+      },
+      "ringkas_kondisi": {
+        "kondisi_benar": 14,
+        "kondisi_total": 14,
+        "akurasi_kondisi": 1.0
+      },
+      "kondisi_salah": []
+    },
+    "122450129": {
+      "jalur": "cnn",
+      "seed": 1,
+      "val_acc": 0.9375,
+      "val_macro_f1": 0.935863,
+      "per_kelas": [
+        {
+          "kelas": 0,
+          "nama": "angkat kedua lengan",
+          "dukungan": 32,
+          "tp": 32,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.9697,
+          "recall": 1.0,
+          "f1": 0.9846
+        },
+        {
+          "kelas": 1,
+          "nama": "peregangan pergelangan",
+          "dukungan": 24,
+          "tp": 24,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.96,
+          "recall": 1.0,
+          "f1": 0.9796
+        },
+        {
+          "kelas": 2,
+          "nama": "putar bahu",
+          "dukungan": 32,
+          "tp": 30,
+          "fp": 5,
+          "fn": 2,
+          "precision": 0.8571,
+          "recall": 0.9375,
+          "f1": 0.8955
+        },
+        {
+          "kelas": 3,
+          "nama": "putar leher pelan",
+          "dukungan": 24,
+          "tp": 19,
+          "fp": 0,
+          "fn": 5,
+          "precision": 1.0,
+          "recall": 0.7917,
+          "f1": 0.8837
+        }
+      ],
+      "confusion_matrix": [
+        [
+          32,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          24,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          30,
+          0
+        ],
+        [
+          0,
+          0,
+          5,
+          19
+        ]
+      ],
+      "per_partisipan": {
+        "P05": {
+          "n_klip": 56,
+          "benar": 50,
+          "acc": 0.892857
+        },
+        "P06": {
+          "n_klip": 56,
+          "benar": 55,
+          "acc": 0.982143
+        }
+      },
+      "ringkas_kondisi": {
+        "kondisi_benar": 13,
+        "kondisi_total": 14,
+        "akurasi_kondisi": 0.928571
+      },
+      "kondisi_salah": [
+        {
+          "no_kondisi": 47,
+          "partisipan": "P05",
+          "kelas_asli": "putar leher pelan",
+          "kelas_prediksi": "putar bahu",
+          "klip_benar": "3/8",
+          "suara_prediksi": "5/8"
+        }
+      ]
+    },
+    "123450063": {
+      "jalur": "rnn",
+      "seed": 1,
+      "val_acc": 0.982143,
+      "val_macro_f1": 0.980513,
+      "per_kelas": [
+        {
+          "kelas": 0,
+          "nama": "angkat kedua lengan",
+          "dukungan": 32,
+          "tp": 32,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        {
+          "kelas": 1,
+          "nama": "peregangan pergelangan",
+          "dukungan": 24,
+          "tp": 23,
+          "fp": 1,
+          "fn": 1,
+          "precision": 0.9583,
+          "recall": 0.9583,
+          "f1": 0.9583
+        },
+        {
+          "kelas": 2,
+          "nama": "putar bahu",
+          "dukungan": 32,
+          "tp": 31,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9688,
+          "f1": 0.9841
+        },
+        {
+          "kelas": 3,
+          "nama": "putar leher pelan",
+          "dukungan": 24,
+          "tp": 24,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.96,
+          "recall": 1.0,
+          "f1": 0.9796
+        }
+      ],
+      "confusion_matrix": [
+        [
+          32,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          23,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          31,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          24
+        ]
+      ],
+      "per_partisipan": {
+        "P05": {
+          "n_klip": 56,
+          "benar": 55,
+          "acc": 0.982143
+        },
+        "P06": {
+          "n_klip": 56,
+          "benar": 55,
+          "acc": 0.982143
+        }
+      },
+      "ringkas_kondisi": {
+        "kondisi_benar": 14,
+        "kondisi_total": 14,
+        "akurasi_kondisi": 1.0
+      },
+      "kondisi_salah": []
+    },
+    "123450070": {
+      "jalur": "trf",
+      "seed": 1,
+      "val_acc": 0.982143,
+      "val_macro_f1": 0.981935,
+      "per_kelas": [
+        {
+          "kelas": 0,
+          "nama": "angkat kedua lengan",
+          "dukungan": 32,
+          "tp": 32,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        {
+          "kelas": 1,
+          "nama": "peregangan pergelangan",
+          "dukungan": 24,
+          "tp": 24,
+          "fp": 2,
+          "fn": 0,
+          "precision": 0.9231,
+          "recall": 1.0,
+          "f1": 0.96
+        },
+        {
+          "kelas": 2,
+          "nama": "putar bahu",
+          "dukungan": 32,
+          "tp": 30,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9375,
+          "f1": 0.9677
+        },
+        {
+          "kelas": 3,
+          "nama": "putar leher pelan",
+          "dukungan": 24,
+          "tp": 24,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      ],
+      "confusion_matrix": [
+        [
+          32,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          24,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          30,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          24
+        ]
+      ],
+      "per_partisipan": {
+        "P05": {
+          "n_klip": 56,
+          "benar": 54,
+          "acc": 0.964286
+        },
+        "P06": {
+          "n_klip": 56,
+          "benar": 56,
+          "acc": 1.0
+        }
+      },
+      "ringkas_kondisi": {
+        "kondisi_benar": 14,
+        "kondisi_total": 14,
+        "akurasi_kondisi": 1.0
+      },
+      "kondisi_salah": []
+    },
+    "123450073": {
+      "jalur": "ae",
+      "seed": 1,
+      "val_acc": 0.928571,
+      "val_macro_f1": 0.924955,
+      "per_kelas": [
+        {
+          "kelas": 0,
+          "nama": "angkat kedua lengan",
+          "dukungan": 32,
+          "tp": 31,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9688,
+          "f1": 0.9841
+        },
+        {
+          "kelas": 1,
+          "nama": "peregangan pergelangan",
+          "dukungan": 24,
+          "tp": 24,
+          "fp": 2,
+          "fn": 0,
+          "precision": 0.9231,
+          "recall": 1.0,
+          "f1": 0.96
+        },
+        {
+          "kelas": 2,
+          "nama": "putar bahu",
+          "dukungan": 32,
+          "tp": 31,
+          "fp": 6,
+          "fn": 1,
+          "precision": 0.8378,
+          "recall": 0.9688,
+          "f1": 0.8986
+        },
+        {
+          "kelas": 3,
+          "nama": "putar leher pelan",
+          "dukungan": 24,
+          "tp": 18,
+          "fp": 0,
+          "fn": 6,
+          "precision": 1.0,
+          "recall": 0.75,
+          "f1": 0.8571
+        }
+      ],
+      "confusion_matrix": [
+        [
+          31,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          24,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          31,
+          0
+        ],
+        [
+          0,
+          1,
+          5,
+          18
+        ]
+      ],
+      "per_partisipan": {
+        "P05": {
+          "n_klip": 56,
+          "benar": 49,
+          "acc": 0.875
+        },
+        "P06": {
+          "n_klip": 56,
+          "benar": 55,
+          "acc": 0.982143
+        }
+      },
+      "ringkas_kondisi": {
+        "kondisi_benar": 13,
+        "kondisi_total": 14,
+        "akurasi_kondisi": 0.928571
+      },
+      "kondisi_salah": [
+        {
+          "no_kondisi": 47,
+          "partisipan": "P05",
+          "kelas_asli": "putar leher pelan",
+          "kelas_prediksi": "putar bahu",
+          "klip_benar": "3/8",
+          "suara_prediksi": "5/8"
+        }
+      ]
+    }
+  }
+}
