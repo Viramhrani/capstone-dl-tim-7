@@ -58,6 +58,16 @@ class TestPemotongJendela(unittest.TestCase):
         )
         self.assertEqual(Xtr.shape[0], 0)
 
+    def test_pilih_kondisi_dalam_blok(self) -> None:
+        no = np.arange(1, 65, dtype=np.int64)
+        mask = pj.pilih_kondisi_dalam_blok(no, posisi_maks_dalam_blok=6, kondisi_per_blok=8)
+        self.assertEqual(int(mask.sum()), 56)
+        # Kondisi kelipatan 8 (#8, #16, ..., #64) harus terbuang
+        self.assertFalse(mask[7])
+        self.assertFalse(mask[63])
+        self.assertTrue(mask[0])
+        self.assertTrue(mask[6])
+
 
 if __name__ == "__main__":
     unittest.main()

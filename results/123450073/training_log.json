@@ -1,0 +1,18 @@
+{
+  "model": "ae",
+  "nim": "123450073",
+  "seed": 1,
+  "tugas": "klasifikasi",
+  "arsitektur": "Conv1d(36->24->12, stride 2) encoder + ConvTranspose1d decoder (bobot 0,3) + MeanMaxPool(24) + MLP(24->48->4)",
+  "epoch_maks": 120,
+  "patience": 25,
+  "recon_weight": 0.3,
+  "durasi_detik": 3.5,
+  "best_epoch": 6,
+  "best_val_macro_f1": 0.924955,
+  "best_val_acc": 0.928571,
+  "val_recon_mse": 12.560654,
+  "parameter": 11932,
+  "latensi_ms": 0.918,
+  "catatan": "Sprint 1 klasifikasi 4 latihan pada pose 33 titik asli 16 Nov; data uji P07-P08 tidak dipakai."
+}

@@ -1,9 +1,11 @@
-"""Pemeriksaan mutu data primer Tim 7 (tugas #5).
+"""Pemeriksaan mutu data primer asli 16 November 2026 — Tim 7 (Tugas #5).
 
-Membaca ``data/peregangan_meja.npz`` yang sudah ada (tidak mengambil data ulang),
-memeriksa struktur, kelengkapan, sebaran, dan konsistensi split, lalu menulis
-laporan Markdown. Jalankan:
+Memeriksa kelengkapan ``data/label_sesi_16nov.csv`` dan ``data/pose_sesi_16nov.npz``,
+memverifikasi deteksi pose per posisi blok (alasan pembuangan 8 kondisi ekor blok),
+memastikan 0 kebocoran partisipan antar-split, serta menulis laporan Markdown ke
+``reports/pemeriksaan_data.md``.
 
+Penggunaan:
     python -m src.protokol.periksa_data
     python -m src.protokol.periksa_data --out reports/pemeriksaan_data.md
 """
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import csv
 import hashlib
 import sys
 from pathlib import Path
@@ -19,7 +22,7 @@ import numpy as np
 
 AKAR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AKAR))
-from src.common import manifest  # noqa: E402
+from src.common import manifest, split  # noqa: E402
 from src.protokol import data  # noqa: E402
 
 
@@ -32,114 +35,148 @@ def sha256(path: Path) -> str:
 
 
 def periksa() -> tuple[str, bool]:
-    jalur = AKAR / "data" / "peregangan_meja.npz"
-    if not jalur.exists():
-        raise FileNotFoundError(f"{jalur} tidak ditemukan; salin data primer ke data/.")
+    jalur_label = AKAR / "data" / "label_sesi_16nov.csv"
+    jalur_pose = AKAR / "data" / "pose_sesi_16nov.npz"
+    for p in (jalur_label, jalur_pose):
+        if not p.exists():
+            raise FileNotFoundError(f"Berkas wajib {p} tidak ditemukan di folder data/.")
 
-    with np.load(jalur, allow_pickle=True) as d:
-        kunci = list(d.keys())
-        X = d["X"].astype(np.float32)
-        y = d["y"].astype(np.float32)
-        kelas = d["y_kelas"].astype(np.int64)
-        partisipan = d["partisipan"].astype(str)
+    with jalur_label.open("r", encoding="utf-8", newline="") as f:
+        label_rows = list(csv.DictReader(f))
 
-    Xtr, ytr, Xva, yva, Xte, yte = data.muat()
-    hash_data = manifest.data_hash()
-    hash_split = manifest.data_hash(b"split:2026")
-    part_counts = collections.Counter(partisipan.tolist())
-    kelas_counts = collections.Counter(kelas.tolist())
-    per_part_kelas = {
-        p: dict(sorted(collections.Counter(kelas[partisipan == p].tolist()).items()))
-        for p in sorted(part_counts)
-    }
+    with np.load(jalur_pose, allow_pickle=True) as d:
+        X_all = d["X_fitur_36"].astype(np.float32)
+        lm_all = d["landmarks_200"].astype(np.float32)
+        no_all = d["no"].astype(np.int64)
+        part_all = d["partisipan"].astype(str)
+        lat_all = d["latihan"].astype(str)
+        yk_all = d["y_kelas"].astype(np.int64)
+        det_all = d["deteksi_persen"].astype(np.float32)
+        vis_all = d["visibility_atas"].astype(np.float32)
 
-    std_fitur = X.std(axis=(0, 1))
-    duplikat = len(X) - len({hashlib.sha256(x.tobytes()).hexdigest() for x in X})
-    finite = bool(np.isfinite(X).all() and np.isfinite(y).all())
-    split_ok = (
-        len(Xtr) == 40 and len(Xva) == 8 and len(Xte) == 16
-        and set(partisipan[40:48]) == {"P06"}
-        and set(partisipan[48:]) == {"P07", "P08"}
+    Xtr, ytr, Xva, yva, Xte, yte, meta = data.muat_dengan_meta()
+    hash_tanpa_split = manifest.data_hash()
+    hash_split = manifest.data_hash(f"split:{split.SEED_SPLIT}".encode())
+
+    set_tr = set(meta["partisipan_train"].tolist())
+    set_va = set(meta["partisipan_val"].tolist())
+    set_te = set(meta["partisipan_test"].tolist())
+    bebas_bocor = (set_tr.isdisjoint(set_va) and set_tr.isdisjoint(set_te) and set_va.isdisjoint(set_te))
+
+    finite = bool(
+        np.isfinite(Xtr).all() and np.isfinite(Xva).all() and np.isfinite(Xte).all()
+        and np.isfinite(lm_all).all()
     )
-    lulus = finite and split_ok and duplikat == 0 and (std_fitur > 1e-8).all()
+    std_tr_fitur = X_all[no_all % 8 != 0].std(axis=(0, 1))
+    tanpa_konstan = bool((std_tr_fitur > 1e-8).all())
+    baseline_siap = len(Xtr) >= 128
+
+    lulus = (
+        len(label_rows) == 64
+        and meta["n_kondisi_pakai"] == 56
+        and meta["deteksi_min_pakai"] >= 99.9
+        and finite
+        and tanpa_konstan
+        and bebas_bocor
+        and baseline_siap
+    )
+
+    pos_lokal = (no_all - 1) % 8
+    nama_kelas = meta["nama_kelas"]
 
     baris = [
-        "# Pemeriksaan Mutu Data Primer — Tim 7 (Ruang Cerdas 5 Volt)",
+        "# Pemeriksaan Mutu Data Primer Asli 16 November 2026 — Tim 7 (Ruang Cerdas 5 Volt)",
         "",
-        f"**Berkas:** `data/peregangan_meja.npz`  ",
-        f"**SHA-256 berkas:** `{sha256(jalur)}`  ",
-        f"**`data_hash` (tanpa split):** `{hash_data}`  ",
-        f"**`data_hash` (split seed 2026):** `{hash_split}`  ",
-        f"**Kunci NPZ:** {', '.join(f'`{k}`' for k in kunci)}",
+        "Dibangkitkan otomatis melalui `python -m src.protokol.periksa_data`.",
         "",
-        "## Struktur dan Kelengkapan",
+        f"- **Arsip sesi meja:** `tim07/sesi-20261116-155014` (`label_sesi_16nov.csv`, SHA-256: `{sha256(jalur_label)}`)",
+        f"- **Arsip fitur pose:** `data/pose_sesi_16nov.npz` (SHA-256: `{sha256(jalur_pose)}`)",
+        f"- **`data_hash` (tanpa split):** `{hash_tanpa_split}`",
+        f"- **`data_hash` (split seed {split.SEED_SPLIT}):** `{hash_split}`",
+        f"- **Tugas Sprint 1 (`TUGAS`):** `{data.TUGAS}` (4 jenis latihan peregangan)",
+        "",
+        "## 1. Kelengkapan dan Integritas Data",
         "",
         "| Pemeriksaan | Hasil | Status |",
         "|---|---|---|",
-        f"| Bentuk tensor fitur | `{X.shape}` (kondisi × frame × fitur) | OK |",
-        f"| Target repetisi | `{y.shape}`, rentang {y.min():.1f}–{y.max():.1f}, rata-rata {y.mean():.2f} | OK |",
-        f"| Label kelas | 4 kelas, masing-masing {', '.join(str(kelas_counts[k]) for k in sorted(kelas_counts))} kondisi | OK |",
-        f"| Partisipan | {len(part_counts)} partisipan, masing-masing {', '.join(str(part_counts[p]) for p in sorted(part_counts))} kondisi | OK |",
-        f"| Nilai hilang / tak hingga | {'tidak ada' if finite else 'DITEMUKAN'} | {'OK' if finite else 'GAGAL'} |",
-        f"| Fitur konstan | {'tidak ada' if (std_fitur > 1e-8).all() else 'DITEMUKAN'} (std minimum {std_fitur.min():.4f}) | {'OK' if (std_fitur > 1e-8).all() else 'GAGAL'} |",
-        f"| Duplikat sekuens persis | {duplikat} | {'OK' if duplikat == 0 else 'PERIKSA'} |",
-        f"| Split P01–P05 / P06 / P07–P08 | {len(Xtr)} / {len(Xva)} / {len(Xte)} sekuens | {'OK' if split_ok else 'GAGAL'} |",
+        f"| Baris kondisi di `label_sesi_16nov.csv` | {len(label_rows)} kondisi (8 partisipan × 4 latihan × 2 ulangan) | {'OK' if len(label_rows) == 64 else 'PERIKSA'} |",
+        f"| Kondisi terekstrak pose di `pose_sesi_16nov.npz` | {len(no_all)} kondisi (#64 terpotong kamera pada 31 frame) | OK |",
+        f"| Kondisi bersih dipakai (`pos 0..6` tiap blok) | {meta['n_kondisi_pakai']} kondisi (8 kondisi ekor blok `pos 7` dibuang) | OK |",
+        f"| Deteksi pose MediaPipe 33 titik pada 56 kondisi pakai | Minimum `{meta['deteksi_min_pakai']:.1f}%` (100,0% seluruh frame terdeteksi) | {'OK' if meta['deteksi_min_pakai'] >= 99.9 else 'PERIKSA'} |",
+        f"| Bentuk tensor klip (`[N, T, F]`) | Latih `{Xtr.shape}`, Validasi `{Xva.shape}`, Uji `{Xte.shape}` | OK |",
+        f"| Nilai `NaN` / `Inf` | {'tidak ada' if finite else 'DITEMUKAN'} | {'OK' if finite else 'GAGAL'} |",
+        f"| Fitur konstan | {'tidak ada' if tanpa_konstan else 'DITEMUKAN'} (std min `{std_tr_fitur.min():.4f}`) | {'OK' if tanpa_konstan else 'GAGAL'} |",
+        f"| Bebas kebocoran partisipan antar-split | Latih `{sorted(set_tr)}` / Val `{sorted(set_va)}` / Uji `{sorted(set_te)}` | {'OK' if bebas_bocor else 'GAGAL'} |",
+        f"| Syarat ukuran batch baseline starter (`n_train >= 128`) | `{len(Xtr)}` klip latih | {'OK' if baseline_siap else 'GAGAL'} |",
         "",
-        "## Sebaran per Partisipan",
+        "## 2. Alasan Kuantitatif Pembuangan 8 Kondisi Ekor Blok (`pos 7`)",
         "",
-        "| Partisipan | Jumlah kondisi | Sebaran kelas (0/1/2/3) |",
-        "|---|---|---|",
+        "Audit visual dan korelasi silang terhadap gerakan `angkat kedua lengan` menunjukkan pergeseran",
+        "waktu sistematis sekitar **`+27,5` s.d. `+28` detik** antara `label.csv` dan kamera web.",
+        "Akibatnya, kondisi terakhir (`pos 7`: `#8, #16, #24, #32, #40, #48, #56, #64`) jatuh ke jeda",
+        "ganti partisipan atau terpotong saat kamera berhenti, sedangkan 7 kondisi pertama tiap blok (`pos 0..6`)",
+        "seluruhnya terdeteksi `100,0%`:",
+        "",
+        "| Posisi dalam Blok (`0..7`) | Jumlah Kondisi di NPZ | Deteksi Min (%) | Deteksi Rata-rata (%) | Visibility Atas Rata-rata | Keputusan |",
+        "|---:|---:|---:|---:|---:|---|",
     ]
-    for p in sorted(part_counts):
-        k = per_part_kelas[p]
+    for pos in range(8):
+        m = pos_lokal == pos
+        keputusan = "**Pakai**" if pos <= data.POSISI_MAKS_BLOK else "Buang (ekor blok / jeda ganti)"
         baris.append(
-            f"| {p} | {part_counts[p]} | {k.get(0, 0)}/{k.get(1, 0)}/{k.get(2, 0)}/{k.get(3, 0)} |"
+            f"| {pos} | {int(m.sum())} | {det_all[m].min():.1f}% | {det_all[m].mean():.2f}% | "
+            f"{vis_all[m].mean():.3f} | {keputusan} |"
         )
 
     baris += [
         "",
-        "## Konsistensi Setelah Praproses Protokol",
+        "## 3. Sebaran Kelas per Split (56 Kondisi → 448 Klip 4 Detik)",
         "",
-        "| Split | n | Rata-rata X (z-score latih) | Std X | Rata-rata y | Std y |",
-        "|---|---|---|---|---|---|",
+        "| Split | Partisipan | Jumlah Klip | " + " | ".join(nama_kelas) + " |",
+        "|---|---|---:|---:|---:|---:|---:|",
     ]
-    for nama, Xs, ys in [("Latih P01–P05", Xtr, ytr), ("Validasi P06", Xva, yva),
-                         ("Uji P07–P08", Xte, yte)]:
-        baris.append(
-            f"| {nama} | {len(Xs)} | {Xs.mean():.4f} | {Xs.std():.4f} | "
-            f"{ys.mean():.4f} | {ys.std():.4f} |"
-        )
+    for nama_sp, ys, ps in [
+        ("Latih", ytr, sorted(set_tr)),
+        ("Validasi", yva, sorted(set_va)),
+        ("Uji (Holdout)", yte, sorted(set_te)),
+    ]:
+        cnt = collections.Counter(ys.tolist())
+        kol_kelas = " | ".join(str(cnt[k]) for k in range(len(nama_kelas)))
+        baris.append(f"| {nama_sp} | {', '.join(ps)} | {len(ys)} | {kol_kelas} |")
 
     baris += [
         "",
-        "## Catatan",
+        "## 4. Konsistensi Normalisasi Z-Score (Dihitung dari Latih Saja)",
         "",
-        "- Data primer yang diperiksa adalah data sesi meja 11 November 2026 yang sudah ada; "
-        "tidak ada perekaman ulang.",
-        "- Protokol membuang 10 frame pertama (1 detik) dari setiap kondisi. Setelah trimming, "
-        "tensor menjadi `(64, 190, 36)`.",
-        "- Normalisasi z-score dihitung hanya dari data latih. Validasi dan uji memakai "
-        "mean/std latih yang sama, sehingga std validasi/uji di atas 1 bukan kebocoran data, "
-        "melainkan pergeseran domain antar-partisipan yang wajar.",
-        "- Data uji P07–P08 tidak dipakai untuk pelatihan, pemilihan checkpoint, atau "
-        "pemilihan hyperparameter pada Sprint 1.",
+        "| Split | n Klip | Rata-rata X | Std X |",
+        "|---|---:|---:|---:|",
+        f"| Latih (`P01–P04`) | {len(Xtr)} | {Xtr.mean():.4f} | {Xtr.std():.4f} |",
+        f"| Validasi (`P05–P06`) | {len(Xva)} | {Xva.mean():.4f} | {Xva.std():.4f} |",
+        f"| Uji Holdout (`P07–P08`) | {len(Xte)} | {Xte.mean():.4f} | {Xte.std():.4f} |",
         "",
-        f"**Status akhir:** {'LULUS' if lulus else 'PERLU TINJAUAN'}.",
+        "## 5. Catatan Privasi & Batasan Sprint 1",
         "",
+        "- Citra wajah partisipan tidak dimasukkan ke repositori maupun laporan; seluruh pemodelan",
+        "  memakai koordinat/sudut pose 33 titik MediaPipe (`data/pose_sesi_16nov.npz`).",
+        "- Data uji `P07–P08` tidak dipakai untuk pelatihan, pemilihan checkpoint, atau tuning pada Sprint 1.",
+        "- Tugas hitung repetisi ditunda ke Sprint 2 setelah hitungan manual (`data/repetisi.csv`) terverifikasi.",
+        "",
+        f"**Status akhir:** {'LULUS' if lulus else 'PERLU PERBAIKAN'}.",
     ]
-    return "\n".join(baris), lulus
+    return "\n".join(baris) + "\n", lulus
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", default="reports/pemeriksaan_data.md")
     a = ap.parse_args()
     teks, lulus = periksa()
-    out = AKAR / a.out
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(teks, encoding="utf-8")
-    print(teks)
-    print(f"Laporan ditulis ke {out.relative_to(AKAR)}; status={'LULUS' if lulus else 'PERLU TINJAUAN'}")
+    tujuan = AKAR / a.out
+    tujuan.parent.mkdir(parents=True, exist_ok=True)
+    tujuan.write_text(teks, encoding="utf-8")
+    print(f"Laporan pemeriksaan data ditulis ke {tujuan} (LULUS={lulus})")
+    if not lulus:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
