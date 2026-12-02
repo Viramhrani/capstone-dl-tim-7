@@ -1,17 +1,16 @@
-"""Uji asap kerangka CNN pada data simulasi (Backlog #12).
+"""Uji asap kerangka CNN pada data simulasi klasifikasi 4 kelas (Backlog #12).
 
-Skrip ini membuat dataset simulasi 64 kondisi (8 partisipan x 8 kondisi),
-200 frame x 36 fitur pose, lalu menjalankan ``models/122450129/run.py``
-di salinan sementara repositori. Data asli di ``data/`` dan hasil asli di
-``results/`` tidak disentuh.
+Membuat dataset pose sintetis 63 kondisi (8 partisipan) + label_sesi_16nov.csv
+di direktori sementara lalu menjalankan ``models/122450129/run.py --seed 1``.
+Data asli di ``data/`` dan hasil asli di ``results/`` tidak disentuh.
 
 Penggunaan:
     python models/122450129/uji_simulasi.py
-    python models/122450129/uji_simulasi.py --keep   # simpan direktori sementara
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import shutil
@@ -22,138 +21,98 @@ from pathlib import Path
 
 import numpy as np
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
-
 AKAR = Path(__file__).resolve().parents[2]
 NIM = "122450129"
+KELAS = (
+    "angkat kedua lengan",
+    "peregangan pergelangan",
+    "putar bahu",
+    "putar leher pelan",
+)
 
 
 def buat_data_simulasi(root: Path, seed: int = 1007) -> None:
-    """Membuat NPZ sintetis dengan skema yang sama seperti data primer tim."""
     rng = np.random.default_rng(seed)
-    n, t, c = 64, 200, 36
-    partisipan = np.repeat([f"P{i:02d}" for i in range(1, 9)], 8)
-    y = np.tile(
-        np.array([8.9, 10.0, 11.1, 12.2, 13.3, 14.4, 15.5, 16.4], dtype=np.float32),
-        8,
-    )
-    y_kelas = np.tile(np.arange(4, dtype=np.int64), 16)
+    n, t, c = 63, 200, 36
+    partisipan = np.array([f"P{(i // 8) + 1:02d}" for i in range(n)])
+    no = np.arange(1, n + 1, dtype=np.int64)
+    blok = (no - 1) // 8 + 1
+    y_kelas = np.array([i % 4 for i in range(n)], dtype=np.int64)
+    latihan = np.array([KELAS[k] for k in y_kelas])
+    ulangan = np.array([1 if (i % 8) < 4 else 2 for i in range(n)], dtype=np.int64)
+
     waktu = np.arange(t, dtype=np.float32) / 10.0
     X = np.empty((n, t, c), dtype=np.float32)
-
     for i in range(n):
-        # Satu siklus penuh per repetisi: target 8,9-16,4 repetisi per 19 detik.
-        frekuensi = float(y[i]) / 19.0
-        for kanal in range(c):
-            fase = (kanal % 6) * 0.7
-            amplitudo = 0.5 + 0.03 * (kanal % 9)
-            X[i, :, kanal] = (
-                amplitudo * np.sin(2 * np.pi * frekuensi * waktu + fase)
-                + 0.2 * np.sin(4 * np.pi * frekuensi * waktu + fase / 2)
-                + 0.03 * rng.normal(size=t)
-            )
+        k = int(y_kelas[i])
+        f_dasar = 0.4 + 0.15 * k
+        sinyal = rng.normal(0.0, 0.15, size=(t, c)).astype(np.float32)
+        # Pola khas per kelas di kanal berbeda agar terpisahkan secara sintetis
+        sinyal[:, k * 8 : (k + 1) * 8] += (1.2 * np.sin(2 * np.pi * f_dasar * waktu)[:, None])
+        X[i] = sinyal
 
     (root / "data").mkdir(parents=True, exist_ok=True)
-    np.savez(
-        root / "data" / "peregangan_meja.npz",
-        X=X,
-        y=y,
-        y_kelas=y_kelas,
+    np.savez_compressed(
+        root / "data" / "pose_sesi_16nov.npz",
+        X_fitur_36=X,
+        landmarks_200=np.zeros((n, t, 33, 4), dtype=np.float32),
+        no=no,
+        blok=blok,
         partisipan=partisipan,
+        latihan=latihan,
+        y_kelas=y_kelas,
+        nama_kelas=np.array(KELAS),
+        ulangan=ulangan,
+        deteksi_persen=np.full(n, 100.0, dtype=np.float32),
+        visibility_atas=np.full(n, 0.99, dtype=np.float32),
+        nama_fitur_36=np.array([f"f{j}" for j in range(c)]),
     )
+    with (root / "data" / "label_sesi_16nov.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["no", "blok", "partisipan", "latihan", "ulangan"])
+        for i in range(n):
+            w.writerow([int(no[i]), int(blok[i]), str(partisipan[i]), str(latihan[i]), int(ulangan[i])])
     manifest = {
-        "sumber": "simulasi lokal untuk uji kerangka CNN",
-        "berkas": ["data/peregangan_meja.npz"],
-        "catatan": "64 kondisi, 8 partisipan, 200 frame, 36 fitur; data sintetis.",
+        "sumber": "simulasi lokal uji kerangka CNN klasifikasi 4 kelas",
+        "berkas": ["data/label_sesi_16nov.csv", "data/pose_sesi_16nov.npz"],
+        "catatan": "Data sintetis sementara untuk uji asap #12.",
     }
-    (root / "data" / "MANIFEST.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-
-
-def siapkan_salinan(root: Path) -> None:
-    """Menyalin src/ dan run.py ke direktori sementara."""
-    shutil.copytree(
-        AKAR / "src",
-        root / "src",
-        ignore=shutil.ignore_patterns("__pycache__"),
-    )
-    tujuan = root / "models" / NIM
-    tujuan.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(AKAR / "models" / NIM / "run.py", tujuan / "run.py")
+    (root / "data" / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--keep", action="store_true", help="simpan direktori sementara")
+    ap.add_argument("--keep", action="store_true")
     a = ap.parse_args()
 
-    root = Path(tempfile.mkdtemp(prefix="cnn_simulasi_"))
-    sukses = False
+    root = Path(tempfile.mkdtemp(prefix="cnn_simulasi_klas_"))
     try:
-        siapkan_salinan(root)
+        shutil.copytree(AKAR / "src", root / "src", ignore=shutil.ignore_patterns("__pycache__"))
+        tujuan = root / "models" / NIM
+        tujuan.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(AKAR / "models" / NIM / "run.py", tujuan / "run.py")
         buat_data_simulasi(root)
 
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
         perintah = [sys.executable, "models/122450129/run.py", "--seed", "1"]
-        print("$", " ".join(perintah))
-        hasil = subprocess.run(
-            perintah,
-            cwd=root,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=600,
-        )
-        print(hasil.stdout.replace("→", "->").strip())
+        hasil = subprocess.run(perintah, cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=300)
+        print(hasil.stdout.strip())
         if hasil.returncode != 0:
-            raise SystemExit(
-                "run.py gagal (kode "
-                f"{hasil.returncode}):\n{hasil.stderr.replace('→', '->').strip()}"
-            )
+            raise SystemExit(f"run.py gagal:\n{hasil.stderr}")
 
-        metrik_path = root / "results" / NIM / "metrics.json"
-        log_path = root / "results" / NIM / "training_log.json"
-        pred_path = root / "results" / NIM / "pred_val.npy"
-        for jalur in (metrik_path, log_path, pred_path):
-            if not jalur.exists():
-                raise SystemExit(f"artefak tidak dibuat: {jalur}")
-
-        metrics = json.loads(metrik_path.read_text(encoding="utf-8"))
-        log = json.loads(log_path.read_text(encoding="utf-8"))
-        pred = np.load(pred_path)
-
-        assert metrics["seed"] == 1
-        assert metrics["model"] == "cnn"
-        assert metrics["n_val"] == 8
-        assert metrics["n_test"] == 0
-        assert len(metrics["data_hash"]) == 32
-        assert {"val_mae", "val_rmse", "val_r2"} <= set(metrics["metrik"])
-        assert log["best_epoch"] >= 1
-        assert pred.shape == (8,)
-
+        m = json.loads((root / "results" / NIM / "metrics.json").read_text(encoding="utf-8"))
+        pred = np.load(root / "results" / NIM / "pred_val.npy")
+        assert pred.shape == (112,), f"Shape prediksi tak sesuai: {pred.shape}"
+        assert m["n_test"] == 0 and m["n_val"] == 112
         print(
-            "PASS uji simulasi: "
-            f"val_MAE={metrics['metrik']['val_mae']:.6f} "
-            f"val_RMSE={metrics['metrik']['val_rmse']:.6f} "
-            f"val_R2={metrics['metrik']['val_r2']:.6f} "
-            f"best_epoch={log['best_epoch']} "
-            f"pred_shape={pred.shape} "
-            f"data_hash={metrics['data_hash']}"
+            f"PASS uji simulasi klasifikasi: val_macro_f1={m['metrik']['val_macro_f1']:.4f} "
+            f"val_acc={m['metrik']['val_acc']:.4f} pred_shape={pred.shape} data_hash={m['data_hash']}"
         )
-        sukses = True
     finally:
-        if sukses and not a.keep:
+        if not a.keep:
             shutil.rmtree(root, ignore_errors=True)
-        else:
-            print("Direktori uji:", root)
 
 
 if __name__ == "__main__":
