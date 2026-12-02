@@ -1,7 +1,8 @@
 {
-  "sumber": "https://github.com/sains-data/capstone-dl-2026-starter",
+  "sumber": "https://sd.itera.ac.id/workbench/meja-5volt#data-meja (tim07/sesi-20261116-155014 + tim07/web-20261116-155020-4dc5)",
   "berkas": [
-    "data/peregangan_meja.npz"
+    "data/label_sesi_16nov.csv",
+    "data/pose_sesi_16nov.npz"
   ],
-  "catatan": "Dataset primer Tim 7: Penghitung repetisi peregangan meja kerja. 8 Partisipan (P01-P08), 4 jenis latihan, 2 ulangan, rekaman 20 detik @ 10 fps (200 frame x 36 fitur pose sendi)."
+  "catatan": "Dataset primer asli Tim 7 sesi Meja 5 Volt 16 November 2026 (simulasi=false): 8 partisipan (P01-P08), 4 latihan peregangan, 2 ulangan. Ekstraksi pose 33 titik MediaPipe (36 fitur biomekanik sendi tubuh atas) dengan koreksi geser +28s (jendela 28,0-46,0s), 56 kondisi bersih (pos 0-6/blok, 100% deteksi pose) -> 448 klip 4 detik @ 10 fps. SHA-256 label.csv: 8f1d976d3e844460ba4a549383621f4796ee873b43bb5075aa6c50ace5b2d53a."
 }

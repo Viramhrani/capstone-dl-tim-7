@@ -1,50 +1,67 @@
-# Pemeriksaan Mutu Data Primer — Tim 7 (Ruang Cerdas 5 Volt)
+# Pemeriksaan Mutu Data Primer Asli 16 November 2026 — Tim 7 (Ruang Cerdas 5 Volt)
 
-**Berkas:** `data/peregangan_meja.npz`  
-**SHA-256 berkas:** `302dfbd16c3b421cbf0a91d69b3173d2562c12b078e843f73f5cdba2df9967ef`  
-**`data_hash` (tanpa split):** `20325504c591668522c584f767123bcb`  
-**`data_hash` (split seed 2026):** `aeda5c2993d852ca51dea5162745d11c`  
-**Kunci NPZ:** `X`, `y`, `y_kelas`, `partisipan`
+Dibangkitkan otomatis melalui `python -m src.protokol.periksa_data`.
 
-## Struktur dan Kelengkapan
+- **Arsip sesi meja:** `tim07/sesi-20261116-155014` (`label_sesi_16nov.csv`, SHA-256: `8f1d976d3e844460ba4a549383621f4796ee873b43bb5075aa6c50ace5b2d53a`)
+- **Arsip fitur pose:** `data/pose_sesi_16nov.npz` (SHA-256: `fc1f21b2e2596b181fc3deb860e5a91867d4b405eaa7ecb3f6882aaa02736156`)
+- **`data_hash` (tanpa split):** `8dceba34f78d04f5957b754cda28f77e`
+- **`data_hash` (split seed 2026):** `6ba5043ae5c45b7be5631417843f7733`
+- **Tugas Sprint 1 (`TUGAS`):** `klasifikasi` (4 jenis latihan peregangan)
+
+## 1. Kelengkapan dan Integritas Data
 
 | Pemeriksaan | Hasil | Status |
 |---|---|---|
-| Bentuk tensor fitur | `(64, 200, 36)` (kondisi × frame × fitur) | OK |
-| Target repetisi | `(64,)`, rentang 8.9–16.4, rata-rata 12.96 | OK |
-| Label kelas | 4 kelas, masing-masing 16, 16, 16, 16 kondisi | OK |
-| Partisipan | 8 partisipan, masing-masing 8, 8, 8, 8, 8, 8, 8, 8 kondisi | OK |
-| Nilai hilang / tak hingga | tidak ada | OK |
-| Fitur konstan | tidak ada (std minimum 0.0272) | OK |
-| Duplikat sekuens persis | 0 | OK |
-| Split P01–P05 / P06 / P07–P08 | 40 / 8 / 16 sekuens | OK |
+| Baris kondisi di `label_sesi_16nov.csv` | 64 kondisi (8 partisipan × 4 latihan × 2 ulangan) | OK |
+| Kondisi terekstrak pose di `pose_sesi_16nov.npz` | 63 kondisi (#64 terpotong kamera pada 31 frame) | OK |
+| Kondisi bersih dipakai (`pos 0..6` tiap blok) | 56 kondisi (8 kondisi ekor blok `pos 7` dibuang) | OK |
+| Deteksi pose MediaPipe 33 titik pada 56 kondisi pakai | Minimum `100.0%` (100,0% seluruh frame terdeteksi) | OK |
+| Bentuk tensor klip (`[N, T, F]`) | Latih `(224, 40, 36)`, Validasi `(112, 40, 36)`, Uji `(112, 40, 36)` | OK |
+| Nilai `NaN` / `Inf` | tidak ada | OK |
+| Fitur konstan | tidak ada (std min `0.0302`) | OK |
+| Bebas kebocoran partisipan antar-split | Latih `['P01', 'P02', 'P03', 'P04']` / Val `['P05', 'P06']` / Uji `['P07', 'P08']` | OK |
+| Syarat ukuran batch baseline starter (`n_train >= 128`) | `224` klip latih | OK |
 
-## Sebaran per Partisipan
+## 2. Alasan Kuantitatif Pembuangan 8 Kondisi Ekor Blok (`pos 7`)
 
-| Partisipan | Jumlah kondisi | Sebaran kelas (0/1/2/3) |
-|---|---|---|
-| P01 | 8 | 2/2/2/2 |
-| P02 | 8 | 2/2/2/2 |
-| P03 | 8 | 2/2/2/2 |
-| P04 | 8 | 2/2/2/2 |
-| P05 | 8 | 2/2/2/2 |
-| P06 | 8 | 2/2/2/2 |
-| P07 | 8 | 2/2/2/2 |
-| P08 | 8 | 2/2/2/2 |
+Audit visual dan korelasi silang terhadap gerakan `angkat kedua lengan` menunjukkan pergeseran
+waktu sistematis sekitar **`+27,5` s.d. `+28` detik** antara `label.csv` dan kamera web.
+Akibatnya, kondisi terakhir (`pos 7`: `#8, #16, #24, #32, #40, #48, #56, #64`) jatuh ke jeda
+ganti partisipan atau terpotong saat kamera berhenti, sedangkan 7 kondisi pertama tiap blok (`pos 0..6`)
+seluruhnya terdeteksi `100,0%`:
 
-## Konsistensi Setelah Praproses Protokol
+| Posisi dalam Blok (`0..7`) | Jumlah Kondisi di NPZ | Deteksi Min (%) | Deteksi Rata-rata (%) | Visibility Atas Rata-rata | Keputusan |
+|---:|---:|---:|---:|---:|---|
+| 0 | 8 | 100.0% | 100.00% | 0.992 | **Pakai** |
+| 1 | 8 | 100.0% | 100.00% | 0.988 | **Pakai** |
+| 2 | 8 | 100.0% | 100.00% | 0.991 | **Pakai** |
+| 3 | 8 | 100.0% | 100.00% | 0.993 | **Pakai** |
+| 4 | 8 | 100.0% | 100.00% | 0.989 | **Pakai** |
+| 5 | 8 | 100.0% | 100.00% | 0.994 | **Pakai** |
+| 6 | 8 | 100.0% | 100.00% | 0.992 | **Pakai** |
+| 7 | 7 | 38.9% | 86.82% | 0.954 | Buang (ekor blok / jeda ganti) |
 
-| Split | n | Rata-rata X (z-score latih) | Std X | Rata-rata y | Std y |
-|---|---|---|---|---|---|
-| Latih P01–P05 | 40 | 0.0000 | 1.0000 | 12.9600 | 2.2095 |
-| Validasi P06 | 8 | -0.0945 | 1.2189 | 12.7000 | 2.2583 |
-| Uji P07–P08 | 16 | -0.1625 | 1.2963 | 13.0875 | 2.2234 |
+## 3. Sebaran Kelas per Split (56 Kondisi → 448 Klip 4 Detik)
 
-## Catatan
+| Split | Partisipan | Jumlah Klip | angkat kedua lengan | peregangan pergelangan | putar bahu | putar leher pelan |
+|---|---|---:|---:|---:|---:|---:|
+| Latih | P01, P02, P03, P04 | 224 | 48 | 56 | 56 | 64 |
+| Validasi | P05, P06 | 112 | 32 | 24 | 32 | 24 |
+| Uji (Holdout) | P07, P08 | 112 | 32 | 32 | 24 | 24 |
 
-- Data primer yang diperiksa adalah data sesi meja 11 November 2026 yang sudah ada; tidak ada perekaman ulang.
-- Protokol membuang 10 frame pertama (1 detik) dari setiap kondisi. Setelah trimming, tensor menjadi `(64, 190, 36)`.
-- Normalisasi z-score dihitung hanya dari data latih. Validasi dan uji memakai mean/std latih yang sama, sehingga std validasi/uji di atas 1 bukan kebocoran data, melainkan pergeseran domain antar-partisipan yang wajar.
-- Data uji P07–P08 tidak dipakai untuk pelatihan, pemilihan checkpoint, atau pemilihan hyperparameter pada Sprint 1.
+## 4. Konsistensi Normalisasi Z-Score (Dihitung dari Latih Saja)
+
+| Split | n Klip | Rata-rata X | Std X |
+|---|---:|---:|---:|
+| Latih (`P01–P04`) | 224 | 0.0000 | 1.0000 |
+| Validasi (`P05–P06`) | 112 | -0.0224 | 3.5537 |
+| Uji Holdout (`P07–P08`) | 112 | -0.0175 | 0.9178 |
+
+## 5. Catatan Privasi & Batasan Sprint 1
+
+- Citra wajah partisipan tidak dimasukkan ke repositori maupun laporan; seluruh pemodelan
+  memakai koordinat/sudut pose 33 titik MediaPipe (`data/pose_sesi_16nov.npz`).
+- Data uji `P07–P08` tidak dipakai untuk pelatihan, pemilihan checkpoint, atau tuning pada Sprint 1.
+- Tugas hitung repetisi ditunda ke Sprint 2 setelah hitungan manual (`data/repetisi.csv`) terverifikasi.
 
 **Status akhir:** LULUS.

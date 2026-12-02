@@ -1,43 +1,31 @@
-# Catatan Model Temporal Autoencoder (NIM: 123450073 - Monica Patricia Tanjung)
+# Catatan Model Temporal Autoencoder (NIM: 123450073 — Monica Patricia Tanjung)
 
-## Arsitektur Model
-- **Jalur:** Autoencoder (AE - Temporal Representation Learning)
-- **Input:** Sekuens temporal `[N, 190, 36]` setelah trimming 10 frame pertama.
-- **Struktur:** encoder `Conv1d(36 → 24 → 8, kernel 5, stride 2)` + ReLU, decoder `ConvTranspose1d(8 → 24 → 36)` untuk merekonstruksi pose, dan `AdaptiveAvgPool1d(12)` pada representasi laten 8 dimensi sebelum MLP `96 → 32 → 1`.
-- **Alasan bottleneck 8:** encoder memaksa model membuang noise postural dan mempertahankan dinamika osilasi utama. Uji latent 8/16/24 menunjukkan latent 8 paling seimbang antara akurasi dan ukuran model.
-- **Panjang rekonstruksi:** decoder menghasilkan 192 frame untuk input 190 frame; rekonstruksi dipotong ke panjang asli saat menghitung loss.
+## Arsitektur Model (`TemporalAEKlasifikasi`)
+- **Jalur:** Autoencoder (Conv1d Denoising Representation Learning + Kepala Klasifikasi)
+- **Masukan:** Klip pose 33 titik MediaPipe ter-ringkas `[N, 40, 36]` (`4,0` detik @ `10 fps`) dari sesi primer asli 16 Nov 2026.
+- **Struktur:**
+  1. **Encoder:** `Conv1d(36 → 24, k=5, s=2, p=2) + BatchNorm1d + ReLU` → `Conv1d(24 → 12, k=5, s=2, p=2) + BatchNorm1d + ReLU`, memampatkan klip menjadi ruang laten `[B, 12, 10]`.
+  2. **Decoder (rekonstruksi *denoising*):** `ConvTranspose1d(12 → 24, k=4, s=2, p=1) + ReLU` → `ConvTranspose1d(24 → 36, k=4, s=2, p=1)` merekonstruksi klip bersih `x_clean` dari masukan teraugmentasi `xb`.
+  3. **Kepala Klasifikasi:** `concat(z.mean(dim=2), z.max(dim=2))` (`24` fitur laten) → `Linear(24 → 48) → ReLU → Dropout(0,25) → Linear(48 → 4)`.
+- **Jumlah parameter:** **`11.932`** (`~47 KB` FP32 — **paling ringan di Tim 7!**) · **Latensi inferensi CPU:** **`14,29 ms/klip`**.
 
-## Alasan Optimizer & Loss
-- **Optimizer:** AdamW, learning rate `1e-3`, weight decay `1e-4`, cosine annealing, batch 8, gradient clipping norm 2,0.
-- **Loss:** joint loss `0,3 × MSE(rekonstruksi) + L1(regresi repetisi)`. Bobot rekonstruksi kecil karena target utama adalah jumlah repetisi, bukan rekonstruksi pose.
-- **Target:** distandarkan dengan mean/std data latih dan dikembalikan sebelum evaluasi.
-- **Early stopping:** maksimum 80 epoch, patience 20, checkpoint terbaik dipilih dari validation MAE. Data uji P07/P08 tidak dipakai pada Sprint 1.
+## Alasan Optimizer, Joint Loss, dan Early Stopping
+- **Optimizer:** `AdamW(lr=1,5e-3, weight_decay=1e-3)` + `CosineAnnealingLR(T_max=120)` + `clip_grad_norm_(2,0)`, `batch_size=32`.
+- **Joint Loss:** `CrossEntropyLoss(label_smoothing=0,05) + 0,30 × MSE(recon, x_clean)`. Bobot `0,30` memaksa ruang laten 12 dimensi merangkum dinamika pose yang dapat direkonstruksi sekaligus diskriminatif bagi 4 jenis latihan.
+- **Early stopping:** maksimum `120` epoch, `patience=25`, checkpoint terbaik (`best_epoch = 6`) dipilih dari `val_macro_f1` pada `P05–P06`; data uji `P07–P08` tersegel (`n_test = 0`).
 
-## Regularisasi & Augmentasi
-- Bottleneck laten sempit (8 dimensi), dropout 0,2 pada kepala regresi, dan weight decay AdamW.
-- Augmentasi ringan untuk 40 sampel latih: geser waktu ±10 frame, noise Gaussian 0,01, skala amplitudo 0,9–1,1, dan channel dropout 5%.
+## Hasil Sprint 1 (`seed = 1`, `data_hash = 6ba5043ae5c45b7be5631417843f7733`)
+| Pembanding | `val_macro_f1` | `val_acc` | Voting Kondisi (14) | Parameter | Latensi (ms) |
+|---|---:|---:|---:|---:|---:|
+| **Temporal AE (`123450073`)** | **0,9250** | **0,9286** | 13/14 (0,9286) | **11.932** | **14,29** |
+| Baseline Starter (MLP) | 0,8848 | 0,8839 | 14/14 (1,0000) | - | - |
+| Pembanding Non-DL (RF 180 fitur) | 0,9726 | 0,9732 | 14/14 (1,0000) | 3.266 simpul | 184,18 |
 
-## Pencarian Hyperparameter / Arsitektur
-| Konfigurasi | Latent | Recon weight | LR | Val MAE |
-|---|---:|---:|---:|---:|
-| Conv AE | 8 | 0,3 | 1e-3 | 0,2299 |
-| Conv AE | 16 | 0,3 | 1e-3 | 0,2676 |
-| Conv AE | 24 | 0,3 | 1e-3 | 0,2359 |
-| Conv AE | 16 | 0,0 (tanpa rekonstruksi) | 1e-3 | 0,3979 |
-| **Conv AE (final, seed 1)** | **8** | **0,3** | **1e-3** | **0,2545** |
-
-Angka eksplorasi adalah satu run pada validation P06; angka final diambil dari `results/123450073/metrics.json`. Operasi CPU dapat menggeser MAE sekitar ±0,02–0,03 antarrun.
-
-## Ablation
-1. **Dengan vs tanpa loss rekonstruksi:** tanpa rekonstruksi (`recon_weight=0`) val_MAE 0,3979; dengan rekonstruksi 0,3 val_MAE 0,2299 (eksplorasi) dan 0,2545 (run final). Rekonstruksi pose membantu regularisasi representasi laten.
-2. **Ukuran latent 8 vs 16 vs 24:** latent 8 (0,2299) lebih baik daripada latent 16 (0,2676) dan latent 24 (0,2359) pada eksplorasi; latent yang lebih besar menambah kapasitas tetapi tidak menambah informasi yang berguna untuk 40 sampel latih.
-3. **Temporal pooling 12 bin:** menggantikan mean pooling global agar jumlah siklus tidak hilang; varian mean pooling pada kerangka awal berada di atas MAE 3.
+- **Analisis kesalahan & diagnostik `val_recon_mse = 12,5607`:** Akurasi pada `P06` mencapai **`0,9821`** (`55/56` klip), namun turun pada `P05` (`0,8750`) akibat **Kondisi `#47` (`putar leher pelan` → `putar bahu`, `5/8` klip)**. Di `#47`, fitur jangkar `bahu_L_dx/bahu_R_dx` melonjak hingga z-score `171,76` sehingga error rekonstruksi MSE melonjak (`12,56`) dan `BatchNorm1d` terdistorsi — menariknya, tingginya skor rekonstruksi AE justru berfungsi sebagai **detektor anomali pergeseran pose**!
+- **Rencana ablasi Sprint 2:** (1) bobot rekonstruksi `0,0` vs `0,1` vs `0,3`, (2) dimensi laten `8` vs `12` vs `24` + penggantian `BatchNorm1d → GroupNorm/LayerNorm`, (3) 3 seed (`1, 2, 3`), ONNX, dan evaluasi akhir holdout `P07–P08` sekali (`--final`).
 
 ## Reproduksi
 ```bash
 python models/123450073/run.py --seed 1
 ```
-Keluaran: `results/123450073/metrics.json`, `results/123450073/pred_val.npy`, dan `results/123450073/training_log.json`.
-
-## Catatan Integritas
-Tidak ada fallback non-AE. Model mewajibkan PyTorch; `requirements.txt` tim sudah memuat `torch>=2.2`. Data uji hanya dipakai bila `--final` diberikan pada sprint terakhir.
+Keluaran: `results/123450073/metrics.json`, `pred_val.npy`, dan `training_log.json`.

@@ -1,21 +1,12 @@
-"""Model Temporal Autoencoder untuk Penghitung Repetisi Peregangan Meja Kerja.
+"""Model Temporal Convolutional Autoencoder untuk Klasifikasi 4 Latihan Peregangan.
 
-Jalur: Autoencoder (convolutional temporal denoising + representasi laten + regresi)
+Jalur: Autoencoder (Conv1d denoising representation learning + kepala klasifikasi)
 NIM: 123450073 — Monica Patricia Tanjung
 
-Kasus Tim 7: regresi jumlah repetisi dari urutan pose 10 fps, 190 langkah waktu,
-36 fitur sudut sendi.
-
-Keputusan utama:
-- Encoder konvolusi temporal (stride 2) memampatkan 190 frame menjadi representasi
-  laten 8 dimensi; decoder merekonstruksi pose sebagai tugas bantu (multi-task).
-- Latent 8 dipilih setelah uji latent 8/16/24: latent 8 val_MAE 0,2299;
-  latent 16 0,2676; latent 24 0,2359 pada seed 1.
-- Loss gabungan: rekonstruksi MSE (bobot 0,3) + regresi L1 (MAE). Bobot rekonstruksi
-  kecil karena target utama adalah jumlah repetisi, bukan rekonstruksi pose.
-- Representasi laten dipertahankan ke 12 bin waktu sebelum regresi agar informasi
-  jumlah siklus gerakan tidak hilang.
-- Target distandarkan dengan statistik data latih dan dikembalikan sebelum evaluasi.
+Masukan: klip urutan pose 33 titik MediaPipe ter-ringkas [N, 40, 36]
+(4,0 detik @ 10 fps) dari sesi asli 16 Nov 2026.
+Encoder memampatkan sekuens ke representasi laten berdimensi 12; decoder merekonstruksi
+pose bersih (bobot loss MSE 0,3) sementara kepala klasifikasi memprediksi 4 jenis latihan.
 
 Penggunaan:
     python models/123450073/run.py --seed 1
@@ -39,143 +30,169 @@ import torch.nn as nn
 
 AKAR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AKAR))
-from src.protokol import data  # noqa: E402  (protokol tim yang dibekukan)
+from src.protokol import data  # noqa: E402
 
 NIM = "123450073"
 JALUR = "ae"
-EPOCHS = 80
-PATIENCE = 20
-BATCH = 8
-LR = 1e-3
-WD = 1e-4
-LATENT = 8
-BINS = 12
-RECON_WEIGHT = 0.3
+N_KELAS = 4
+EPOCHS = 120
+PATIENCE = 25
+BATCH_SIZE = 32
+LR = 1.5e-3
+WEIGHT_DECAY = 1e-3
+LATENT = 12
+RECON_WEIGHT = 0.30
 
 
-class TemporalAE(nn.Module):
-    """Convolutional temporal autoencoder + regresi repetisi dari representasi laten."""
+def set_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.use_deterministic_algorithms(False)
 
-    def __init__(self, in_features: int = 36, latent: int = LATENT, bins: int = BINS):
+
+class TemporalAEKlasifikasi(nn.Module):
+    """Encoder Conv1d (36->24->12, stride 2) + Decoder rekonstruksi + kepala klasifikasi 4 kelas."""
+
+    def __init__(self, in_ch: int = 36, latent: int = LATENT, n_kelas: int = N_KELAS) -> None:
         super().__init__()
         self.encoder = nn.Sequential(
-            nn.Conv1d(in_features, 24, kernel_size=5, stride=2, padding=2),
+            nn.Conv1d(in_ch, 24, kernel_size=5, stride=2, padding=2),
+            nn.BatchNorm1d(24),
             nn.ReLU(),
             nn.Conv1d(24, latent, kernel_size=5, stride=2, padding=2),
+            nn.BatchNorm1d(latent),
             nn.ReLU(),
         )
         self.decoder = nn.Sequential(
             nn.ConvTranspose1d(latent, 24, kernel_size=4, stride=2, padding=1),
             nn.ReLU(),
-            nn.ConvTranspose1d(24, in_features, kernel_size=4, stride=2, padding=1),
+            nn.ConvTranspose1d(24, in_ch, kernel_size=4, stride=2, padding=1),
         )
-        # 12 bin waktu mempertahankan informasi jumlah siklus gerakan.
-        self.pool = nn.AdaptiveAvgPool1d(bins)
-        self.head = nn.Sequential(
-            nn.Flatten(),
-            nn.Linear(latent * bins, 32),
+        self.kepala = nn.Sequential(
+            nn.Linear(latent * 2, 48),
             nn.ReLU(),
-            nn.Dropout(0.2),
-            nn.Linear(32, 1),
+            nn.Dropout(0.25),
+            nn.Linear(48, n_kelas),
         )
 
-    def forward(self, x: torch.Tensor):
-        # x: [N, T, C]
-        z = self.encoder(x.transpose(1, 2))       # [N, latent, T/4]
-        recon = self.decoder(z).transpose(1, 2)   # [N, ~T, C]
-        h = self.pool(z)
-        return recon, self.head(h).squeeze(-1)
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        xt = x.transpose(1, 2)               # [B, C, T=40]
+        z = self.encoder(xt)                 # [B, latent, 10]
+        recon = self.decoder(z)[:, :, : xt.size(2)].transpose(1, 2)
+        feat = torch.cat([z.mean(dim=2), z.max(dim=2).values], dim=1)
+        logits = self.kepala(feat)
+        return logits, recon
 
 
-def augment(x: torch.Tensor) -> torch.Tensor:
-    """Augmentasi ringan untuk 40 sampel latih: shift waktu, noise, skala, dropout kanal."""
-    b, t, c = x.shape
-    if random.random() < 0.8:
-        shift = random.randint(-10, 10)
-        if shift:
-            x = torch.roll(x, shifts=shift, dims=1)
-    if random.random() < 0.8:
-        x = x + 0.01 * torch.randn_like(x)
-    if random.random() < 0.5:
-        x = x * (0.9 + 0.2 * torch.rand(b, 1, 1))
-    if random.random() < 0.3:
-        mask = (torch.rand(b, 1, c) > 0.05).float()
-        x = x * mask
-    return x
+def augmentasi(xb: torch.Tensor) -> torch.Tensor:
+    shift = random.randint(-3, 3)
+    if shift != 0:
+        xb = torch.roll(xb, shifts=shift, dims=1)
+    skala = torch.empty((xb.size(0), 1, 1)).uniform_(0.90, 1.10)
+    xb = xb * skala + 0.03 * torch.randn_like(xb)
+    mask = (torch.rand((xb.size(0), 1, xb.size(2))) > 0.05).float()
+    return xb * mask
 
 
-def latih_dan_prediksi(seed: int, final: bool):
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
+def macro_f1_np(y_true: np.ndarray, y_pred: np.ndarray, k: int = N_KELAS) -> float:
+    skor = []
+    for c in range(k):
+        tp = int(((y_pred == c) & (y_true == c)).sum())
+        fp = int(((y_pred == c) & (y_true != c)).sum())
+        fn = int(((y_pred != c) & (y_true == c)).sum())
+        skor.append(0.0 if tp == 0 else 2.0 * tp / (2 * tp + fp + fn))
+    return float(np.mean(skor))
 
-    Xtr, ytr, Xva, yva, Xte, _ = data.muat()
-    ymu = float(ytr.mean())
-    ysd = float(ytr.std())
 
-    Xtr_t = torch.tensor(Xtr, dtype=torch.float32)
-    ytr_t = torch.tensor((ytr - ymu) / ysd, dtype=torch.float32)
-    Xva_t = torch.tensor(Xva, dtype=torch.float32)
-    Xte_t = torch.tensor(Xte, dtype=torch.float32) if Xte is not None else None
+def ukur_latensi_ms(model: nn.Module, contoh: torch.Tensor, ulang: int = 50) -> float:
+    model.eval()
+    x1 = contoh[:1]
+    with torch.no_grad():
+        for _ in range(5):
+            model(x1)
+        t0 = time.perf_counter()
+        for _ in range(ulang):
+            model(x1)
+        return (time.perf_counter() - t0) * 1000.0 / ulang
 
-    model = TemporalAE(in_features=Xtr.shape[2])
-    optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WD)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=EPOCHS)
-    criterion = nn.L1Loss()  # selaras dengan metrik utama MAE
 
-    best = {"mae": float("inf"), "state": None, "epoch": 0}
-    tanpa_perbaikan = 0
+def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray | None, dict, float]:
+    set_seed(seed)
     t0 = time.time()
+    Xtr, ytr, Xva, yva, Xte, _ = data.muat()
+    Xtr_t = torch.tensor(Xtr, dtype=torch.float32)
+    ytr_t = torch.tensor(ytr, dtype=torch.long)
+    Xva_t = torch.tensor(Xva, dtype=torch.float32)
+    Xte_t = torch.tensor(Xte, dtype=torch.float32) if (final and Xte is not None) else None
 
-    for epoch in range(1, EPOCHS + 1):
+    model = TemporalAEKlasifikasi(in_ch=Xtr.shape[2], latent=LATENT, n_kelas=N_KELAS)
+    n_param = sum(p.numel() for p in model.parameters())
+    opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=EPOCHS)
+    ce_fn = nn.CrossEntropyLoss(label_smoothing=0.05)
+    mse_fn = nn.MSELoss()
+
+    best = {"f1": -1.0, "acc": 0.0, "epoch": 0, "recon_mse": 0.0, "state": copy.deepcopy(model.state_dict())}
+    no_imp = 0
+    n = len(Xtr_t)
+
+    for ep in range(1, EPOCHS + 1):
         model.train()
-        urut = torch.randperm(len(Xtr_t))
-        for i in range(0, len(Xtr_t), BATCH):
-            idx = urut[i:i + BATCH]
-            xb = augment(Xtr_t[idx].clone())
-            yb = ytr_t[idx]
-
-            optimizer.zero_grad()
-            recon, pred = model(xb)
-            # Decoder menghasilkan panjang 192 untuk input 190; potong ke panjang asli.
-            recon = recon[:, : xb.shape[1]]
-            loss = (RECON_WEIGHT * nn.functional.mse_loss(recon, xb)
-                    + criterion(pred, yb))
+        idx = torch.randperm(n)
+        for i in range(0, n, BATCH_SIZE):
+            b = idx[i : i + BATCH_SIZE]
+            x_clean = Xtr_t[b]
+            xb = augmentasi(x_clean)
+            opt.zero_grad()
+            logits, recon = model(xb)
+            loss = ce_fn(logits, ytr_t[b]) + RECON_WEIGHT * mse_fn(recon, x_clean)
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 2.0)
-            optimizer.step()
-
-        scheduler.step()
+            opt.step()
+        sched.step()
 
         model.eval()
         with torch.no_grad():
-            _, pred_val = model(Xva_t)
-            pred_val = pred_val.numpy() * ysd + ymu
-        mae = float(np.abs(yva - pred_val).mean())
-
-        if mae < best["mae"]:
-            best.update(mae=mae, state=copy.deepcopy(model.state_dict()), epoch=epoch)
-            tanpa_perbaikan = 0
+            logits_v, recon_v = model(Xva_t)
+            pred = logits_v.argmax(dim=1).numpy()
+            f1 = macro_f1_np(yva, pred)
+            acc = float((pred == yva).mean())
+            rmse_v = float(mse_fn(recon_v, Xva_t).item())
+        if f1 > best["f1"] + 1e-5 or (abs(f1 - best["f1"]) <= 1e-5 and acc > best["acc"]):
+            best = {
+                "f1": f1, "acc": acc, "epoch": ep, "recon_mse": rmse_v,
+                "state": copy.deepcopy(model.state_dict()),
+            }
+            no_imp = 0
         else:
-            tanpa_perbaikan += 1
-            if tanpa_perbaikan >= PATIENCE:
+            no_imp += 1
+            if no_imp >= PATIENCE:
                 break
 
-    durasi = time.time() - t0
     model.load_state_dict(best["state"])
     model.eval()
-    with torch.no_grad():
-        _, pred_val = model(Xva_t)
-        pred_val = pred_val.numpy() * ysd + ymu
-        pred_test = None
-        if final and Xte_t is not None:
-            _, pred_test = model(Xte_t)
-            pred_test = pred_test.numpy() * ysd + ymu
+    durasi = time.time() - t0
+    latensi_ms = ukur_latensi_ms(model, Xva_t)
 
-    print(f"AE seed={seed}: best_epoch={best['epoch']} val_MAE={best['mae']:.4f} "
-          f"durasi={durasi:.1f}s", flush=True)
-    return pred_val, pred_test, best, durasi
+    with torch.no_grad():
+        pred_val = model(Xva_t)[0].argmax(dim=1).numpy().astype(np.int64)
+        pred_test = model(Xte_t)[0].argmax(dim=1).numpy().astype(np.int64) if Xte_t is not None else None
+
+    info = {
+        "best_epoch": best["epoch"],
+        "best_val_macro_f1": round(best["f1"], 6),
+        "best_val_acc": round(best["acc"], 6),
+        "val_recon_mse": round(best["recon_mse"], 6),
+        "parameter": int(n_param),
+        "latensi_ms": round(latensi_ms, 3),
+    }
+    print(
+        f"AE seed={seed}: best_epoch={best['epoch']} val_F1={best['f1']:.4f} "
+        f"val_acc={best['acc']:.4f} recon_mse={best['recon_mse']:.4f} "
+        f"param={n_param} lat={latensi_ms:.2f}ms durasi={durasi:.1f}s"
+    )
+    return pred_val, pred_test, info, durasi
 
 
 def main() -> None:
@@ -185,10 +202,10 @@ def main() -> None:
     ap.add_argument("--perangkat", default="cpu laptop")
     a = ap.parse_args()
 
-    pred_val, pred_test, best, durasi = latih_dan_prediksi(a.seed, a.final)
+    pred_val, pred_test, info, durasi = latih_dan_prediksi(a.seed, a.final)
     out = AKAR / "results" / NIM
     out.mkdir(parents=True, exist_ok=True)
-    np.save(out / "pred_val.npy", np.asarray(pred_val))
+    np.save(out / "pred_val.npy", pred_val)
 
     perintah = [
         sys.executable, "-m", "src.common.evaluate",
@@ -197,7 +214,7 @@ def main() -> None:
         "--durasi", f"{durasi:.1f}", "--perangkat", a.perangkat,
     ]
     if pred_test is not None:
-        np.save(out / "pred_test.npy", np.asarray(pred_test))
+        np.save(out / "pred_test.npy", pred_test)
         perintah += ["--pred-test", str(out / "pred_test.npy")]
 
     env = os.environ.copy()
@@ -209,18 +226,16 @@ def main() -> None:
         "model": JALUR,
         "nim": NIM,
         "seed": a.seed,
-        "arsitektur": "Conv1d(36->24->8, stride 2) encoder + ConvTranspose decoder + AdaptiveAvgPool1d(12) + MLP 96->32->1",
+        "tugas": data.TUGAS,
+        "arsitektur": "Conv1d(36->24->12, stride 2) encoder + ConvTranspose1d decoder (bobot 0,3) + MeanMaxPool(24) + MLP(24->48->4)",
         "epoch_maks": EPOCHS,
         "patience": PATIENCE,
         "recon_weight": RECON_WEIGHT,
-        "best_epoch": best["epoch"],
-        "best_val_mae": round(float(best["mae"]), 6),
         "durasi_detik": round(float(durasi), 1),
-        "catatan": "Checkpoint terbaik dipilih dari validation MAE; data uji P07/P08 tidak dipakai pada Sprint 1.",
+        **info,
+        "catatan": "Sprint 1 klasifikasi 4 latihan pada pose 33 titik asli 16 Nov; data uji P07-P08 tidak dipakai.",
     }
-    (out / "training_log.json").write_text(
-        json.dumps(log, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    (out / "training_log.json").write_text(json.dumps(log, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
