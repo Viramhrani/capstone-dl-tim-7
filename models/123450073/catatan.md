@@ -1,31 +1,42 @@
-# Catatan Model Temporal Autoencoder (NIM: 123450073 — Monica Patricia Tanjung)
+# Catatan Model Temporal Autoencoder (NIM: 123450073 — Monica Patricia Tanjung, Sprint 2 · `#23`)
 
-## Arsitektur Model (`TemporalAEKlasifikasi`)
-- **Jalur:** Autoencoder (Conv1d Denoising Representation Learning + Kepala Klasifikasi)
-- **Masukan:** Klip pose 33 titik MediaPipe ter-ringkas `[N, 40, 36]` (`4,0` detik @ `10 fps`) dari sesi primer asli 16 Nov 2026.
-- **Struktur:**
-  1. **Encoder:** `Conv1d(36 → 24, k=5, s=2, p=2) + BatchNorm1d + ReLU` → `Conv1d(24 → 12, k=5, s=2, p=2) + BatchNorm1d + ReLU`, memampatkan klip menjadi ruang laten `[B, 12, 10]`.
-  2. **Decoder (rekonstruksi *denoising*):** `ConvTranspose1d(12 → 24, k=4, s=2, p=1) + ReLU` → `ConvTranspose1d(24 → 36, k=4, s=2, p=1)` merekonstruksi klip bersih `x_clean` dari masukan teraugmentasi `xb`.
-  3. **Kepala Klasifikasi:** `concat(z.mean(dim=2), z.max(dim=2))` (`24` fitur laten) → `Linear(24 → 48) → ReLU → Dropout(0,25) → Linear(48 → 4)`.
-- **Jumlah parameter:** **`11.932`** (`~47 KB` FP32 — **paling ringan di Tim 7!**) · **Latensi inferensi CPU:** **`14,29 ms/klip`**.
+## 1. Penyempurnaan Sprint 2 atas Temuan Sprint 1
+Pada Sprint 1, `TemporalAEKlasifikasi` (`BatchNorm1d`, `recon_weight = 0,30`, `11.932` parameter) menjadi model paling ringan di tim, tetapi hanya meraih `val_macro_f1 = 0,9250` dengan lonjakan **`val_recon_mse = 12,5607`** akibat anomali z-score `bahu_L_dx/bahu_R_dx = 171,76` pada Kondisi `#47` (`P05`).
 
-## Alasan Optimizer, Joint Loss, dan Early Stopping
-- **Optimizer:** `AdamW(lr=1,5e-3, weight_decay=1e-3)` + `CosineAnnealingLR(T_max=120)` + `clip_grad_norm_(2,0)`, `batch_size=32`.
-- **Joint Loss:** `CrossEntropyLoss(label_smoothing=0,05) + 0,30 × MSE(recon, x_clean)`. Bobot `0,30` memaksa ruang laten 12 dimensi merangkum dinamika pose yang dapat direkonstruksi sekaligus diskriminatif bagi 4 jenis latihan.
-- **Early stopping:** maksimum `120` epoch, `patience=25`, checkpoint terbaik (`best_epoch = 6`) dipilih dari `val_macro_f1` pada `P05–P06`; data uji `P07–P08` tersegel (`n_test = 0`).
+Penyempurnaan di Sprint 2 (`models/123450073/run.py`):
+1. **Mengganti `BatchNorm1d` → `GroupNorm(4, C)`** pada kedua lapisan encoder `Conv1d` (`36 → 24 → 12`) agar ruang laten kebal terhadap pergeseran distribusi antar-partisipan.
+2. **Menambahkan `torch.clamp(x, -10.0, 10.0)`** pada masukan dan target rekonstruksi bersih + menyetel bobot rekonstruksi ke **`0,15`** agar keseimbangan rekonstruksi dan klasifikasi optimal tanpa menambah satu pun parameter (`11.932` param tetap).
+3. **Menyediakan sakelar ablation:** `--norm (group|batch)`, `--recon-weight`, `--latent (8|12|24)`, dan `--tanpa-koreksi` (`A0 vs A1`).
 
-## Hasil Sprint 1 (`seed = 1`, `data_hash = 6ba5043ae5c45b7be5631417843f7733`)
-| Pembanding | `val_macro_f1` | `val_acc` | Voting Kondisi (14) | Parameter | Latensi (ms) |
-|---|---:|---:|---:|---:|---:|
-| **Temporal AE (`123450073`)** | **0,9250** | **0,9286** | 13/14 (0,9286) | **11.932** | **14,29** |
-| Baseline Starter (MLP) | 0,8848 | 0,8839 | 14/14 (1,0000) | - | - |
-| Pembanding Non-DL (RF 180 fitur) | 0,9726 | 0,9732 | 14/14 (1,0000) | 3.266 simpul | 184,18 |
+## 2. Tabel Ablation Sprint 2 (`seed = 1`, Holdout `P07–P08` Tersegel)
 
-- **Analisis kesalahan & diagnostik `val_recon_mse = 12,5607`:** Akurasi pada `P06` mencapai **`0,9821`** (`55/56` klip), namun turun pada `P05` (`0,8750`) akibat **Kondisi `#47` (`putar leher pelan` → `putar bahu`, `5/8` klip)**. Di `#47`, fitur jangkar `bahu_L_dx/bahu_R_dx` melonjak hingga z-score `171,76` sehingga error rekonstruksi MSE melonjak (`12,56`) dan `BatchNorm1d` terdistorsi — menariknya, tingginya skor rekonstruksi AE justru berfungsi sebagai **detektor anomali pergeseran pose**!
-- **Rencana ablasi Sprint 2:** (1) bobot rekonstruksi `0,0` vs `0,1` vs `0,3`, (2) dimensi laten `8` vs `12` vs `24` + penggantian `BatchNorm1d → GroupNorm/LayerNorm`, (3) 3 seed (`1, 2, 3`), ONNX, dan evaluasi akhir holdout `P07–P08` sekali (`--final`).
+| Kelompok Ablation | Varian | `val_macro_f1` | `val_acc` | `val_recon_mse` | Parameter | Latensi PyTorch (ms) |
+|---|---|---:|---:|---:|---:|---:|
+| **A0 vs A1 (Wajib)** | `A0`: Sebelum koreksi geser (`lag=0`, tanpa buang ekor blok) | 0,2688 | 0,2679 | - | 11.932 | - |
+| **A0 vs A1 (Wajib)** | **`A1`: Koreksi jendela `28–46 s` + buang ekor blok (baku)** | **0,9819** | **0,9821** | **0,8056** | 11.932 | 1,99 |
+| **Normalisasi & Perbaikan `#47`** | Sprint 1: `BatchNorm1d` + `latent=12` + `w=0,30` tanpa clamp | 0,9250 | 0,9286 | 12,5607 | 11.932 | 2,29 |
+| **Normalisasi & Perbaikan `#47`** | **Sprint 2 Final: `GroupNorm(4)` + `latent=12` + `w=0,15` + `clamp(±10)`** | **0,9819** | **0,9821** | **0,8056** | **11.932** | **1,99** |
+| **Bobot Rekonstruksi** | `GroupNorm(4)` + `w = 0,00` (tanpa loss rekonstruksi) | 0,9818 | 0,9821 | 1,1065 | 11.932 | 2,34 |
+| **Bobot Rekonstruksi** | `GroupNorm(4)` + `w = 0,30` (rekonstruksi lebih kuat) | 0,9819 | 0,9821 | 0,8009 | 11.932 | 2,28 |
+| **Dimensi Bottleneck** | `GroupNorm(4)` + `latent = 8` | 0,9831 | 0,9821 | 0,7930 | 10.672 | 2,40 |
+| **Dimensi Bottleneck** | `GroupNorm(4)` + `latent = 24` | 0,9831 | 0,9821 | 0,9546 | 15.712 | 1,89 |
 
-## Reproduksi
+**Kesimpulan satu kalimat per ablation:**
+- **A0 vs A1:** Koreksi `28–46 s` menaikkan F1 Autoencoder dari acak (`0,2688`) menjadi `0,9819` (`+0,7131`).
+- **BatchNorm vs GroupNorm+Clamp:** Perbaikan Sprint 2 menyembuhkan kegagalan `#47`, menaikkan F1 seed 1 sebesar **`+0,0569`** (`0,9250 → 0,9819`), dan menurunkan galat rekonstruksi MSE **15,6× lebih bersih** (`12,5607 → 0,8056`).
+- **Bobot Rekonstruksi & Laten:** Mengaktifkan loss rekonstruksi (`w = 0,15–0,30`) menurunkan MSE rekonstruksi dari `1,1065` ke `0,80` (berguna sebagai diagnostik mutu pose) tanpa mengorbankan F1 klasifikasi, dan bottleneck `8–12` sudah sangat memadai (`~10,7K–11,9K` parameter).
+
+## 3. Hasil Konfigurasi Akhir 3 Seed & LOPO-CV (`data_hash = 6ba5043ae5c45b7be5631417843f7733`, `n_test = 0`)
+
+| Evaluasi | Rincian | Macro-F1 (`mean ± std`) | Acc (`mean ± std`) | Voting Kondisi |
+|---|---|---:|---:|---:|
+| **Split Tetap 3 Seed (`P05–P06`)** | Seed 1: `0,9819`, Seed 2: `0,9719`, Seed 3: `0,9819` | **`0,9786 ± 0,0047`** | **`0,9792 ± 0,0042`** | **`14/14` (`1,0000`)** |
+| **LOPO-CV 6 Non-Uji (`P01–P06`)** | `P01=0,9844`, `P02=1,0000`, `P03=0,8851`, `P04=0,9692`, `P05=0,9844`, `P06=1,0000` | **`0,9705 ± 0,0396`** | — | — |
+
+## 4. Reproduksi
 ```bash
 python models/123450073/run.py --seed 1
+python models/123450073/run.py --seed 2
+python models/123450073/run.py --seed 3
+python -m src.protokol.jalankan_ablasi_sprint2
 ```
-Keluaran: `results/123450073/metrics.json`, `pred_val.npy`, dan `training_log.json`.

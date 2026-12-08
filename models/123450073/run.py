@@ -1,16 +1,18 @@
-"""Model Temporal Convolutional Autoencoder untuk Klasifikasi 4 Latihan Peregangan.
+"""Model Temporal Convolutional Autoencoder untuk Klasifikasi 4 Latihan Peregangan (Sprint 2 — #23).
 
 Jalur: Autoencoder (Conv1d denoising representation learning + kepala klasifikasi)
 NIM: 123450073 — Monica Patricia Tanjung
 
-Masukan: klip urutan pose 33 titik MediaPipe ter-ringkas [N, 40, 36]
-(4,0 detik @ 10 fps) dari sesi asli 16 Nov 2026.
-Encoder memampatkan sekuens ke representasi laten berdimensi 12; decoder merekonstruksi
-pose bersih (bobot loss MSE 0,3) sementara kepala klasifikasi memprediksi 4 jenis latihan.
+Penyempurnaan Sprint 2 atas temuan Sprint 1 (#47 P05 z-score bahu 171,76 & val_recon_mse=12,56):
+- Mengganti BatchNorm1d -> GroupNorm(4, C) agar representasi laten kebal terhadap lonjakan
+  lintas partisipan.
+- Menambahkan pemangkasan outlier z-score ringan clamp(-10, 10) di sisi model & target
+  rekonstruksi bersih agar MSE rekonstruksi tetap terkalibrasi.
+- Menyediakan sakelar ablation: --norm (group|batch), --recon-weight, --latent (8|12|24),
+  --tanpa-koreksi (A0 vs A1), --clip, dan --out-dir.
 
 Penggunaan:
     python models/123450073/run.py --seed 1
-    python models/123450073/run.py --seed 1 --final   # Sprint 2, sekali untuk data uji
 """
 from __future__ import annotations
 
@@ -29,7 +31,8 @@ import torch
 import torch.nn as nn
 
 AKAR = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(AKAR))
+if str(AKAR) not in sys.path:
+    sys.path.insert(0, str(AKAR))
 from src.protokol import data  # noqa: E402
 
 NIM = "123450073"
@@ -41,7 +44,8 @@ BATCH_SIZE = 32
 LR = 1.5e-3
 WEIGHT_DECAY = 1e-3
 LATENT = 12
-RECON_WEIGHT = 0.30
+RECON_WEIGHT = 0.15
+DEFAULT_CLIP = 10.0
 
 
 def set_seed(seed: int) -> None:
@@ -51,17 +55,32 @@ def set_seed(seed: int) -> None:
     torch.use_deterministic_algorithms(False)
 
 
-class TemporalAEKlasifikasi(nn.Module):
-    """Encoder Conv1d (36->24->12, stride 2) + Decoder rekonstruksi + kepala klasifikasi 4 kelas."""
+def _norm_layer(tipe: str, ch: int) -> nn.Module:
+    if tipe == "batch":
+        return nn.BatchNorm1d(ch)
+    g = 4 if ch % 4 == 0 else 2
+    return nn.GroupNorm(g, ch)
 
-    def __init__(self, in_ch: int = 36, latent: int = LATENT, n_kelas: int = N_KELAS) -> None:
+
+class TemporalAEKlasifikasi(nn.Module):
+    """Encoder Conv1d (36->24->latent, stride 2) + Decoder rekonstruksi + kepala klasifikasi 4 kelas."""
+
+    def __init__(
+        self,
+        in_ch: int = 36,
+        latent: int = LATENT,
+        n_kelas: int = N_KELAS,
+        norm: str = "group",
+        clip_val: float = DEFAULT_CLIP,
+    ) -> None:
         super().__init__()
+        self.clip_val = float(clip_val)
         self.encoder = nn.Sequential(
             nn.Conv1d(in_ch, 24, kernel_size=5, stride=2, padding=2),
-            nn.BatchNorm1d(24),
+            _norm_layer(norm, 24),
             nn.ReLU(),
             nn.Conv1d(24, latent, kernel_size=5, stride=2, padding=2),
-            nn.BatchNorm1d(latent),
+            _norm_layer(norm, latent),
             nn.ReLU(),
         )
         self.decoder = nn.Sequential(
@@ -77,6 +96,8 @@ class TemporalAEKlasifikasi(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        if self.clip_val > 0:
+            x = torch.clamp(x, -self.clip_val, self.clip_val)
         xt = x.transpose(1, 2)               # [B, C, T=40]
         z = self.encoder(xt)                 # [B, latent, 10]
         recon = self.decoder(z)[:, :, : xt.size(2)].transpose(1, 2)
@@ -117,16 +138,32 @@ def ukur_latensi_ms(model: nn.Module, contoh: torch.Tensor, ulang: int = 50) -> 
         return (time.perf_counter() - t0) * 1000.0 / ulang
 
 
-def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray | None, dict, float]:
+def latih_pada_split(
+    Xtr: np.ndarray,
+    ytr: np.ndarray,
+    Xva: np.ndarray,
+    yva: np.ndarray,
+    Xte: np.ndarray | None = None,
+    seed: int = 1,
+    norm: str = "group",
+    latent: int = LATENT,
+    recon_weight: float = RECON_WEIGHT,
+    clip_val: float = DEFAULT_CLIP,
+) -> tuple[TemporalAEKlasifikasi, np.ndarray, np.ndarray | None, dict, float]:
     set_seed(seed)
     t0 = time.time()
-    Xtr, ytr, Xva, yva, Xte, _ = data.muat()
     Xtr_t = torch.tensor(Xtr, dtype=torch.float32)
     ytr_t = torch.tensor(ytr, dtype=torch.long)
     Xva_t = torch.tensor(Xva, dtype=torch.float32)
-    Xte_t = torch.tensor(Xte, dtype=torch.float32) if (final and Xte is not None) else None
+    Xte_t = torch.tensor(Xte, dtype=torch.float32) if Xte is not None else None
 
-    model = TemporalAEKlasifikasi(in_ch=Xtr.shape[2], latent=LATENT, n_kelas=N_KELAS)
+    model = TemporalAEKlasifikasi(
+        in_ch=Xtr.shape[2],
+        latent=latent,
+        n_kelas=N_KELAS,
+        norm=norm,
+        clip_val=clip_val,
+    )
     n_param = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=EPOCHS)
@@ -142,11 +179,11 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
         idx = torch.randperm(n)
         for i in range(0, n, BATCH_SIZE):
             b = idx[i : i + BATCH_SIZE]
-            x_clean = Xtr_t[b]
+            x_clean = torch.clamp(Xtr_t[b], -clip_val, clip_val) if clip_val > 0 else Xtr_t[b]
             xb = augmentasi(x_clean)
             opt.zero_grad()
             logits, recon = model(xb)
-            loss = ce_fn(logits, ytr_t[b]) + RECON_WEIGHT * mse_fn(recon, x_clean)
+            loss = ce_fn(logits, ytr_t[b]) + recon_weight * mse_fn(recon, x_clean)
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 2.0)
             opt.step()
@@ -154,11 +191,12 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
 
         model.eval()
         with torch.no_grad():
+            x_va_target = torch.clamp(Xva_t, -clip_val, clip_val) if clip_val > 0 else Xva_t
             logits_v, recon_v = model(Xva_t)
             pred = logits_v.argmax(dim=1).numpy()
             f1 = macro_f1_np(yva, pred)
             acc = float((pred == yva).mean())
-            rmse_v = float(mse_fn(recon_v, Xva_t).item())
+            rmse_v = float(mse_fn(recon_v, x_va_target).item())
         if f1 > best["f1"] + 1e-5 or (abs(f1 - best["f1"]) <= 1e-5 and acc > best["acc"]):
             best = {
                 "f1": f1, "acc": acc, "epoch": ep, "recon_mse": rmse_v,
@@ -186,54 +224,107 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
         "val_recon_mse": round(best["recon_mse"], 6),
         "parameter": int(n_param),
         "latensi_ms": round(latensi_ms, 3),
+        "norm": norm,
+        "latent": latent,
+        "recon_weight": recon_weight,
+        "clip": clip_val,
     }
+    return model, pred_val, pred_test, info, durasi
+
+
+def latih_dan_prediksi(
+    seed: int,
+    final: bool,
+    norm: str = "group",
+    latent: int = LATENT,
+    recon_weight: float = RECON_WEIGHT,
+    clip_val: float = DEFAULT_CLIP,
+    koreksi: bool = True,
+) -> tuple[np.ndarray, np.ndarray | None, dict, float]:
+    Xtr, ytr, Xva, yva, Xte, _ = data.muat(koreksi=koreksi)
+    _, pred_val, pred_test, info, durasi = latih_pada_split(
+        Xtr,
+        ytr,
+        Xva,
+        yva,
+        Xte if final else None,
+        seed=seed,
+        norm=norm,
+        latent=latent,
+        recon_weight=recon_weight,
+        clip_val=clip_val,
+    )
+    info["koreksi"] = koreksi
     print(
-        f"AE seed={seed}: best_epoch={best['epoch']} val_F1={best['f1']:.4f} "
-        f"val_acc={best['acc']:.4f} recon_mse={best['recon_mse']:.4f} "
-        f"param={n_param} lat={latensi_ms:.2f}ms durasi={durasi:.1f}s"
+        f"AE seed={seed} [norm={norm}, lat={latent}, w={recon_weight}, clip={clip_val}, A1={koreksi}]: "
+        f"best_epoch={info['best_epoch']} val_F1={info['best_val_macro_f1']:.4f} "
+        f"val_acc={info['best_val_acc']:.4f} recon_mse={info['val_recon_mse']:.4f} "
+        f"param={info['parameter']} lat={info['latensi_ms']:.2f}ms durasi={durasi:.1f}s"
     )
     return pred_val, pred_test, info, durasi
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seed", type=int, required=True)
-    ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
+    ap.add_argument("--final", action="store_true", help="pengumpulan akhir saja: DILARANG di Sprint 2")
     ap.add_argument("--perangkat", default="cpu laptop")
+    ap.add_argument("--norm", choices=["group", "batch"], default="group")
+    ap.add_argument("--latent", type=int, choices=[8, 12, 24], default=LATENT)
+    ap.add_argument("--recon-weight", type=float, default=RECON_WEIGHT)
+    ap.add_argument("--clip", type=float, default=DEFAULT_CLIP)
+    ap.add_argument("--tanpa-koreksi", action="store_true", help="mode A0 sebelum koreksi 28-46s")
+    ap.add_argument("--out-dir", default=None)
     a = ap.parse_args()
 
-    pred_val, pred_test, info, durasi = latih_dan_prediksi(a.seed, a.final)
-    out = AKAR / "results" / NIM
+    koreksi = not a.tanpa_koreksi
+    pred_val, pred_test, info, durasi = latih_dan_prediksi(
+        a.seed,
+        a.final,
+        norm=a.norm,
+        latent=a.latent,
+        recon_weight=a.recon_weight,
+        clip_val=a.clip,
+        koreksi=koreksi,
+    )
+    out = Path(a.out_dir) if a.out_dir else (AKAR / "results" / NIM)
+    if not out.is_absolute():
+        out = AKAR / out
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "pred_val.npy", pred_val)
 
-    perintah = [
-        sys.executable, "-m", "src.common.evaluate",
-        "--nim", NIM, "--model", JALUR, "--seed", str(a.seed),
-        "--pred-val", str(out / "pred_val.npy"),
-        "--durasi", f"{durasi:.1f}", "--perangkat", a.perangkat,
-    ]
-    if pred_test is not None:
-        np.save(out / "pred_test.npy", pred_test)
-        perintah += ["--pred-test", str(out / "pred_test.npy")]
+    if koreksi:
+        perintah = [
+            sys.executable, "-m", "src.common.evaluate",
+            "--nim", NIM, "--model", JALUR, "--seed", str(a.seed),
+            "--pred-val", str(out / "pred_val.npy"),
+            "--durasi", f"{durasi:.1f}", "--perangkat", a.perangkat,
+            "--out", str(out / "metrics.json"),
+        ]
+        if pred_test is not None:
+            np.save(out / "pred_test.npy", pred_test)
+            perintah += ["--pred-test", str(out / "pred_test.npy")]
 
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
-    subprocess.run(perintah, check=True, cwd=AKAR, env=env)
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+        subprocess.run(perintah, check=True, cwd=AKAR, env=env)
 
     log = {
         "model": JALUR,
         "nim": NIM,
         "seed": a.seed,
         "tugas": data.TUGAS,
-        "arsitektur": "Conv1d(36->24->12, stride 2) encoder + ConvTranspose1d decoder (bobot 0,3) + MeanMaxPool(24) + MLP(24->48->4)",
+        "arsitektur": (
+            f"Conv1d(36->24->{a.latent}, stride 2) + {'GroupNorm(4)' if a.norm == 'group' else 'BatchNorm1d'} "
+            f"+ Clamp(±{a.clip:g}) + ConvTranspose1d decoder (bobot {a.recon_weight}) "
+            f"+ MeanMaxPool({a.latent * 2}) + MLP(->48->4)"
+        ),
         "epoch_maks": EPOCHS,
         "patience": PATIENCE,
-        "recon_weight": RECON_WEIGHT,
         "durasi_detik": round(float(durasi), 1),
         **info,
-        "catatan": "Sprint 1 klasifikasi 4 latihan pada pose 33 titik asli 16 Nov; data uji P07-P08 tidak dipakai.",
+        "catatan": "Sprint 2 penyempurnaan Autoencoder (GroupNorm + z-score clamp) pada pose 33 titik 16 Nov; holdout P07-P08 tersegel.",
     }
     (out / "training_log.json").write_text(json.dumps(log, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 

@@ -1,11 +1,13 @@
-# dataset kasus tim tidak di-commit; hanya manifes & catatan sesi
+# dataset kasus tim tidak di-commit; hanya manifes, catatan sesi, dan acuan hitungan ringan
 data/*
 !data/MANIFEST.json
 !data/CATATAN-SESI.md
+!data/acuan_hitungan.csv
 *.pt
 *.pth
 *.ckpt
 __pycache__/
 .ipynb_checkpoints/
 .venv/
-# prediksi boleh di-commit (kecil); checkpoint model tidak
+.pytest_cache/
+# prediksi & artefak purwarupa B-min (ONNX < 200 KB) boleh di-commit; checkpoint besar tidak
