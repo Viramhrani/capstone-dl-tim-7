@@ -1,0 +1,21 @@
+{
+  "model": "cnn",
+  "nim": "122450129",
+  "seed": 3,
+  "tugas": "klasifikasi",
+  "arsitektur": "3 x Conv1d multi-dilation (1,2,4) + GroupNorm(8) + Clamp(±10) + DualPool(avg+max, 4 bin) + MLP(384->64->4)",
+  "epoch_maks": 120,
+  "patience": 25,
+  "durasi_detik": 13.0,
+  "best_epoch": 7,
+  "best_val_macro_f1": 0.99093,
+  "best_val_acc": 0.991071,
+  "parameter": 45636,
+  "latensi_ms": 3.349,
+  "norm": "group",
+  "dilation": "multi",
+  "clip": 10.0,
+  "fitur": "semua",
+  "koreksi": true,
+  "catatan": "Sprint 2 penyempurnaan CNN (GroupNorm + z-score clamp) pada pose 33 titik 16 Nov; holdout P07-P08 tersegel."
+}

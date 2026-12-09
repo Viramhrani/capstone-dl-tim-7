@@ -1,15 +1,17 @@
-"""Model 1D-CNN Temporal Multi-Dilation untuk Klasifikasi 4 Latihan Peregangan.
+"""Model 1D-CNN Temporal Multi-Dilation untuk Klasifikasi 4 Latihan Peregangan (Sprint 2 — #20).
 
 Jalur: CNN (1D Temporal Convolution — Modul 05)
 NIM: 122450129 — Vira Putri Maharani
 
-Masukan: klip urutan pose 33 titik MediaPipe ter-ringkas [N, 40, 36]
-(4,0 detik @ 10 fps, 36 fitur biomekanik sendi tubuh atas) dari sesi asli 16 Nov 2026.
-Keluaran: 4 kelas latihan (angkat kedua lengan, peregangan pergelangan, putar bahu, putar leher pelan).
+Penyempurnaan Sprint 2 atas temuan Sprint 1 (#47 P05 z-score bahu 171,76):
+- Mengganti BatchNorm1d -> GroupNorm(8, C) (normalisasi per sampel, kebal pergeseran antar-partisipan).
+- Menambahkan pemangkasan outlier z-score ringan clamp(-10, 10) di sisi model tanpa mengubah data_hash.
+- Menyediakan sakelar ablation: --norm (group|batch), --dilation (multi|standar),
+  --fitur (semua|sudut), --tanpa-koreksi (A0 vs A1), --clip, dan --out-dir.
 
 Penggunaan:
     python models/122450129/run.py --seed 1
-    python models/122450129/run.py --seed 1 --final   # Sprint 2, sekali untuk data uji
+    python models/122450129/run.py --seed 1 --norm batch --clip 0 --out-dir results/ablation_tmp
 """
 from __future__ import annotations
 
@@ -28,7 +30,8 @@ import torch
 import torch.nn as nn
 
 AKAR = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(AKAR))
+if str(AKAR) not in sys.path:
+    sys.path.insert(0, str(AKAR))
 from src.protokol import data  # noqa: E402
 
 NIM = "122450129"
@@ -40,6 +43,7 @@ BATCH_SIZE = 32
 LR = 1e-3
 WEIGHT_DECAY = 1e-3
 BINS = 4
+DEFAULT_CLIP = 10.0
 
 
 def set_seed(seed: int) -> None:
@@ -49,22 +53,39 @@ def set_seed(seed: int) -> None:
     torch.use_deterministic_algorithms(False)
 
 
-class TemporalCNN(nn.Module):
-    """3 blok Conv1d multi-dilation (1, 2, 4) + dual temporal pooling (avg+max 4 bin) + MLP."""
+def _norm_layer(tipe: str, ch: int) -> nn.Module:
+    if tipe == "batch":
+        return nn.BatchNorm1d(ch)
+    return nn.GroupNorm(8, ch)
 
-    def __init__(self, in_ch: int = 36, n_kelas: int = N_KELAS, bins: int = BINS) -> None:
+
+class TemporalCNN(nn.Module):
+    """3 blok Conv1d multi-dilation (1, 2, 4) + GroupNorm/BatchNorm + dual pooling (avg+max 4 bin) + MLP."""
+
+    def __init__(
+        self,
+        in_ch: int = 36,
+        n_kelas: int = N_KELAS,
+        bins: int = BINS,
+        norm: str = "group",
+        dilation_mode: str = "multi",
+        clip_val: float = DEFAULT_CLIP,
+    ) -> None:
         super().__init__()
+        self.clip_val = float(clip_val)
+        d1, d2, d3 = (1, 2, 4) if dilation_mode == "multi" else (1, 1, 1)
+        p1, p2, p3 = (2 * d1, 2 * d2, 1 * d3)
         self.blok = nn.Sequential(
-            nn.Conv1d(in_ch, 32, kernel_size=5, padding=2, dilation=1),
-            nn.BatchNorm1d(32),
+            nn.Conv1d(in_ch, 32, kernel_size=5, padding=p1, dilation=d1),
+            _norm_layer(norm, 32),
             nn.ReLU(),
             nn.Dropout1d(0.15),
-            nn.Conv1d(32, 48, kernel_size=5, padding=4, dilation=2),
-            nn.BatchNorm1d(48),
+            nn.Conv1d(32, 48, kernel_size=5, padding=p2, dilation=d2),
+            _norm_layer(norm, 48),
             nn.ReLU(),
             nn.Dropout1d(0.15),
-            nn.Conv1d(48, 48, kernel_size=3, padding=4, dilation=4),
-            nn.BatchNorm1d(48),
+            nn.Conv1d(48, 48, kernel_size=3, padding=p3, dilation=d3),
+            _norm_layer(norm, 48),
             nn.ReLU(),
         )
         self.avg_pool = nn.AdaptiveAvgPool1d(bins)
@@ -79,7 +100,8 @@ class TemporalCNN(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # x: [B, T, C] -> [B, C, T]
+        if self.clip_val > 0:
+            x = torch.clamp(x, -self.clip_val, self.clip_val)
         h = self.blok(x.transpose(1, 2))
         p = torch.cat([self.avg_pool(h), self.max_pool(h)], dim=1)
         return self.kepala(p)
@@ -118,16 +140,45 @@ def ukur_latensi_ms(model: nn.Module, contoh: torch.Tensor, ulang: int = 50) -> 
         return (time.perf_counter() - t0) * 1000.0 / ulang
 
 
-def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray | None, dict, float]:
+def pilih_fitur(X: np.ndarray, mode: str) -> np.ndarray:
+    if mode == "sudut":
+        return X[:, :, list(data.INDEKS_SUDUT_12)]
+    if mode == "tanpa_bahu":
+        return X[:, :, list(data.INDEKS_TANPA_JANGKAR_BAHU_34)]
+    return X
+
+
+def latih_pada_split(
+    Xtr: np.ndarray,
+    ytr: np.ndarray,
+    Xva: np.ndarray,
+    yva: np.ndarray,
+    Xte: np.ndarray | None = None,
+    seed: int = 1,
+    norm: str = "group",
+    dilation_mode: str = "multi",
+    clip_val: float = DEFAULT_CLIP,
+    fitur_mode: str = "semua",
+) -> tuple[TemporalCNN, np.ndarray, np.ndarray | None, dict, float]:
     set_seed(seed)
     t0 = time.time()
-    Xtr, ytr, Xva, yva, Xte, _ = data.muat()
-    Xtr_t = torch.tensor(Xtr, dtype=torch.float32)
-    ytr_t = torch.tensor(ytr, dtype=torch.long)
-    Xva_t = torch.tensor(Xva, dtype=torch.float32)
-    Xte_t = torch.tensor(Xte, dtype=torch.float32) if (final and Xte is not None) else None
+    Xtr_u = pilih_fitur(Xtr, fitur_mode)
+    Xva_u = pilih_fitur(Xva, fitur_mode)
+    Xte_u = pilih_fitur(Xte, fitur_mode) if Xte is not None else None
 
-    model = TemporalCNN(in_ch=Xtr.shape[2], n_kelas=N_KELAS, bins=BINS)
+    Xtr_t = torch.tensor(Xtr_u, dtype=torch.float32)
+    ytr_t = torch.tensor(ytr, dtype=torch.long)
+    Xva_t = torch.tensor(Xva_u, dtype=torch.float32)
+    Xte_t = torch.tensor(Xte_u, dtype=torch.float32) if Xte_u is not None else None
+
+    model = TemporalCNN(
+        in_ch=Xtr_u.shape[2],
+        n_kelas=N_KELAS,
+        bins=BINS,
+        norm=norm,
+        dilation_mode=dilation_mode,
+        clip_val=clip_val,
+    )
     n_param = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=EPOCHS)
@@ -178,52 +229,107 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
         "best_val_acc": round(best["acc"], 6),
         "parameter": int(n_param),
         "latensi_ms": round(latensi_ms, 3),
+        "norm": norm,
+        "dilation": dilation_mode,
+        "clip": clip_val,
+        "fitur": fitur_mode,
     }
+    return model, pred_val, pred_test, info, durasi
+
+
+def latih_dan_prediksi(
+    seed: int,
+    final: bool,
+    norm: str = "group",
+    dilation_mode: str = "multi",
+    clip_val: float = DEFAULT_CLIP,
+    fitur_mode: str = "semua",
+    koreksi: bool = True,
+) -> tuple[np.ndarray, np.ndarray | None, dict, float]:
+    Xtr, ytr, Xva, yva, Xte, _ = data.muat(koreksi=koreksi)
+    _, pred_val, pred_test, info, durasi = latih_pada_split(
+        Xtr,
+        ytr,
+        Xva,
+        yva,
+        Xte if final else None,
+        seed=seed,
+        norm=norm,
+        dilation_mode=dilation_mode,
+        clip_val=clip_val,
+        fitur_mode=fitur_mode,
+    )
+    info["koreksi"] = koreksi
     print(
-        f"CNN seed={seed}: best_epoch={best['epoch']} val_F1={best['f1']:.4f} "
-        f"val_acc={best['acc']:.4f} param={n_param} lat={latensi_ms:.2f}ms durasi={durasi:.1f}s"
+        f"CNN seed={seed} [norm={norm}, dil={dilation_mode}, clip={clip_val}, fitur={fitur_mode}, A1={koreksi}]: "
+        f"best_epoch={info['best_epoch']} val_F1={info['best_val_macro_f1']:.4f} "
+        f"val_acc={info['best_val_acc']:.4f} param={info['parameter']} "
+        f"lat={info['latensi_ms']:.2f}ms durasi={durasi:.1f}s"
     )
     return pred_val, pred_test, info, durasi
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seed", type=int, required=True)
-    ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
+    ap.add_argument("--final", action="store_true", help="pengumpulan akhir saja: DILARANG di Sprint 2")
     ap.add_argument("--perangkat", default="cpu laptop")
+    ap.add_argument("--norm", choices=["group", "batch"], default="group")
+    ap.add_argument("--dilation", choices=["multi", "standar"], default="multi")
+    ap.add_argument("--clip", type=float, default=DEFAULT_CLIP)
+    ap.add_argument("--fitur", choices=["semua", "sudut", "tanpa_bahu"], default="semua")
+    ap.add_argument("--tanpa-koreksi", action="store_true", help="mode A0 sebelum koreksi 28-46s")
+    ap.add_argument("--out-dir", default=None, help="folder luaran khusus ablation agar tidak menimpa results/122450129")
     a = ap.parse_args()
 
-    pred_val, pred_test, info, durasi = latih_dan_prediksi(a.seed, a.final)
-    out = AKAR / "results" / NIM
+    koreksi = not a.tanpa_koreksi
+    pred_val, pred_test, info, durasi = latih_dan_prediksi(
+        a.seed,
+        a.final,
+        norm=a.norm,
+        dilation_mode=a.dilation,
+        clip_val=a.clip,
+        fitur_mode=a.fitur,
+        koreksi=koreksi,
+    )
+    out = Path(a.out_dir) if a.out_dir else (AKAR / "results" / NIM)
+    if not out.is_absolute():
+        out = AKAR / out
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "pred_val.npy", pred_val)
 
-    perintah = [
-        sys.executable, "-m", "src.common.evaluate",
-        "--nim", NIM, "--model", JALUR, "--seed", str(a.seed),
-        "--pred-val", str(out / "pred_val.npy"),
-        "--durasi", f"{durasi:.1f}", "--perangkat", a.perangkat,
-    ]
-    if pred_test is not None:
-        np.save(out / "pred_test.npy", pred_test)
-        perintah += ["--pred-test", str(out / "pred_test.npy")]
+    if koreksi:
+        perintah = [
+            sys.executable, "-m", "src.common.evaluate",
+            "--nim", NIM, "--model", JALUR, "--seed", str(a.seed),
+            "--pred-val", str(out / "pred_val.npy"),
+            "--durasi", f"{durasi:.1f}", "--perangkat", a.perangkat,
+            "--out", str(out / "metrics.json"),
+        ]
+        if pred_test is not None:
+            np.save(out / "pred_test.npy", pred_test)
+            perintah += ["--pred-test", str(out / "pred_test.npy")]
 
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
-    subprocess.run(perintah, check=True, cwd=AKAR, env=env)
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+        subprocess.run(perintah, check=True, cwd=AKAR, env=env)
 
     log = {
         "model": JALUR,
         "nim": NIM,
         "seed": a.seed,
         "tugas": data.TUGAS,
-        "arsitektur": "3 x Conv1d multi-dilation (1,2,4) + BatchNorm + DualPool(avg+max, 4 bin) + MLP(384->64->4)",
+        "arsitektur": (
+            f"3 x Conv1d {'multi-dilation (1,2,4)' if a.dilation == 'multi' else 'standar (1,1,1)'} "
+            f"+ {'GroupNorm(8)' if a.norm == 'group' else 'BatchNorm1d'} "
+            f"+ Clamp(±{a.clip:g}) + DualPool(avg+max, 4 bin) + MLP(384->64->4)"
+        ),
         "epoch_maks": EPOCHS,
         "patience": PATIENCE,
         "durasi_detik": round(float(durasi), 1),
         **info,
-        "catatan": "Sprint 1 klasifikasi 4 latihan pada pose 33 titik asli 16 Nov; data uji P07-P08 tidak dipakai.",
+        "catatan": "Sprint 2 penyempurnaan CNN (GroupNorm + z-score clamp) pada pose 33 titik 16 Nov; holdout P07-P08 tersegel.",
     }
     (out / "training_log.json").write_text(json.dumps(log, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
