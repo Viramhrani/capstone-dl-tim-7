@@ -1,15 +1,15 @@
-"""Model RNN Bidirectional GRU untuk Klasifikasi 4 Latihan Peregangan.
+"""Model RNN Bidirectional GRU untuk Klasifikasi 4 Latihan Peregangan (Sprint 2 — #21).
 
 Jalur: RNN (Bidirectional GRU — Modul 07-08)
 NIM: 123450063 — Arya Muda Siregar
 
-Masukan: klip urutan pose 33 titik MediaPipe ter-ringkas [N, 40, 36]
-(4,0 detik @ 10 fps, 36 fitur biomekanik sendi tubuh atas) dari sesi asli 16 Nov 2026.
-Keluaran: 4 kelas latihan peregangan.
+Penyempurnaan Sprint 2:
+- Menambahkan pemangkasan outlier z-score ringan clamp(-10, 10) untuk stabilitas multi-seed.
+- Menyediakan sakelar ablation: --arah (bi|uni), --pooling (meanmax|last),
+  --fitur (semua|sudut), --tanpa-koreksi (A0 vs A1), --clip, dan --out-dir.
 
 Penggunaan:
     python models/123450063/run.py --seed 1
-    python models/123450063/run.py --seed 1 --final   # Sprint 2, sekali untuk data uji
 """
 from __future__ import annotations
 
@@ -28,7 +28,8 @@ import torch
 import torch.nn as nn
 
 AKAR = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(AKAR))
+if str(AKAR) not in sys.path:
+    sys.path.insert(0, str(AKAR))
 from src.protokol import data  # noqa: E402
 
 NIM = "123450063"
@@ -40,6 +41,7 @@ BATCH_SIZE = 32
 LR = 1.5e-3
 WEIGHT_DECAY = 1e-3
 HIDDEN = 48
+DEFAULT_CLIP = 10.0
 
 
 def set_seed(seed: int) -> None:
@@ -50,32 +52,50 @@ def set_seed(seed: int) -> None:
 
 
 class BiGRUKlasifikasi(nn.Module):
-    """1 lapis Bidirectional GRU (48 unit/arah) + LayerNorm + mean/max pooling + MLP."""
+    """1 lapis Bidirectional/Unidirectional GRU + LayerNorm + MeanMax/Last pooling + MLP."""
 
-    def __init__(self, in_ch: int = 36, hidden: int = HIDDEN, n_kelas: int = N_KELAS) -> None:
+    def __init__(
+        self,
+        in_ch: int = 36,
+        hidden: int = HIDDEN,
+        n_kelas: int = N_KELAS,
+        bidirectional: bool = True,
+        pooling: str = "meanmax",
+        clip_val: float = DEFAULT_CLIP,
+    ) -> None:
         super().__init__()
+        self.bidirectional = bidirectional
+        self.pooling = pooling
+        self.clip_val = float(clip_val)
+        n_arah = 2 if bidirectional else 1
+        d_out = hidden * n_arah
         self.gru = nn.GRU(
             input_size=in_ch,
             hidden_size=hidden,
             num_layers=1,
             batch_first=True,
-            bidirectional=True,
+            bidirectional=bidirectional,
         )
-        self.norm = nn.LayerNorm(hidden * 2)
+        self.norm = nn.LayerNorm(d_out)
         self.drop = nn.Dropout(0.25)
+        in_head = d_out * 2 if pooling == "meanmax" else d_out
         self.kepala = nn.Sequential(
-            nn.Linear(hidden * 4, 64),
+            nn.Linear(in_head, 64),
             nn.ReLU(),
             nn.Dropout(0.30),
             nn.Linear(64, n_kelas),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h, _ = self.gru(x)           # [B, T, 2H]
+        if self.clip_val > 0:
+            x = torch.clamp(x, -self.clip_val, self.clip_val)
+        h, _ = self.gru(x)
         h = self.drop(self.norm(h))
-        h_mean = h.mean(dim=1)
-        h_max = h.max(dim=1).values
-        return self.kepala(torch.cat([h_mean, h_max], dim=1))
+        if self.pooling == "last":
+            feat = h[:, -1, :]
+        else:
+            feat = torch.cat([h.mean(dim=1), h.max(dim=1).values], dim=1)
+        return self.kepala(feat)
 
 
 def augmentasi(xb: torch.Tensor) -> torch.Tensor:
@@ -110,16 +130,43 @@ def ukur_latensi_ms(model: nn.Module, contoh: torch.Tensor, ulang: int = 50) -> 
         return (time.perf_counter() - t0) * 1000.0 / ulang
 
 
-def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray | None, dict, float]:
+def pilih_fitur(X: np.ndarray, mode: str) -> np.ndarray:
+    if mode == "sudut":
+        return X[:, :, list(data.INDEKS_SUDUT_12)]
+    return X
+
+
+def latih_pada_split(
+    Xtr: np.ndarray,
+    ytr: np.ndarray,
+    Xva: np.ndarray,
+    yva: np.ndarray,
+    Xte: np.ndarray | None = None,
+    seed: int = 1,
+    bidirectional: bool = True,
+    pooling: str = "meanmax",
+    clip_val: float = DEFAULT_CLIP,
+    fitur_mode: str = "semua",
+) -> tuple[BiGRUKlasifikasi, np.ndarray, np.ndarray | None, dict, float]:
     set_seed(seed)
     t0 = time.time()
-    Xtr, ytr, Xva, yva, Xte, _ = data.muat()
-    Xtr_t = torch.tensor(Xtr, dtype=torch.float32)
-    ytr_t = torch.tensor(ytr, dtype=torch.long)
-    Xva_t = torch.tensor(Xva, dtype=torch.float32)
-    Xte_t = torch.tensor(Xte, dtype=torch.float32) if (final and Xte is not None) else None
+    Xtr_u = pilih_fitur(Xtr, fitur_mode)
+    Xva_u = pilih_fitur(Xva, fitur_mode)
+    Xte_u = pilih_fitur(Xte, fitur_mode) if Xte is not None else None
 
-    model = BiGRUKlasifikasi(in_ch=Xtr.shape[2], hidden=HIDDEN, n_kelas=N_KELAS)
+    Xtr_t = torch.tensor(Xtr_u, dtype=torch.float32)
+    ytr_t = torch.tensor(ytr, dtype=torch.long)
+    Xva_t = torch.tensor(Xva_u, dtype=torch.float32)
+    Xte_t = torch.tensor(Xte_u, dtype=torch.float32) if Xte_u is not None else None
+
+    model = BiGRUKlasifikasi(
+        in_ch=Xtr_u.shape[2],
+        hidden=HIDDEN,
+        n_kelas=N_KELAS,
+        bidirectional=bidirectional,
+        pooling=pooling,
+        clip_val=clip_val,
+    )
     n_param = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=EPOCHS)
@@ -170,52 +217,106 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
         "best_val_acc": round(best["acc"], 6),
         "parameter": int(n_param),
         "latensi_ms": round(latensi_ms, 3),
+        "arah": "bi" if bidirectional else "uni",
+        "pooling": pooling,
+        "clip": clip_val,
+        "fitur": fitur_mode,
     }
+    return model, pred_val, pred_test, info, durasi
+
+
+def latih_dan_prediksi(
+    seed: int,
+    final: bool,
+    bidirectional: bool = True,
+    pooling: str = "meanmax",
+    clip_val: float = DEFAULT_CLIP,
+    fitur_mode: str = "semua",
+    koreksi: bool = True,
+) -> tuple[np.ndarray, np.ndarray | None, dict, float]:
+    Xtr, ytr, Xva, yva, Xte, _ = data.muat(koreksi=koreksi)
+    _, pred_val, pred_test, info, durasi = latih_pada_split(
+        Xtr,
+        ytr,
+        Xva,
+        yva,
+        Xte if final else None,
+        seed=seed,
+        bidirectional=bidirectional,
+        pooling=pooling,
+        clip_val=clip_val,
+        fitur_mode=fitur_mode,
+    )
+    info["koreksi"] = koreksi
     print(
-        f"RNN seed={seed}: best_epoch={best['epoch']} val_F1={best['f1']:.4f} "
-        f"val_acc={best['acc']:.4f} param={n_param} lat={latensi_ms:.2f}ms durasi={durasi:.1f}s"
+        f"RNN seed={seed} [arah={info['arah']}, pool={pooling}, clip={clip_val}, fitur={fitur_mode}, A1={koreksi}]: "
+        f"best_epoch={info['best_epoch']} val_F1={info['best_val_macro_f1']:.4f} "
+        f"val_acc={info['best_val_acc']:.4f} param={info['parameter']} "
+        f"lat={info['latensi_ms']:.2f}ms durasi={durasi:.1f}s"
     )
     return pred_val, pred_test, info, durasi
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seed", type=int, required=True)
-    ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
+    ap.add_argument("--final", action="store_true", help="pengumpulan akhir saja: DILARANG di Sprint 2")
     ap.add_argument("--perangkat", default="cpu laptop")
+    ap.add_argument("--arah", choices=["bi", "uni"], default="bi")
+    ap.add_argument("--pooling", choices=["meanmax", "last"], default="meanmax")
+    ap.add_argument("--clip", type=float, default=DEFAULT_CLIP)
+    ap.add_argument("--fitur", choices=["semua", "sudut"], default="semua")
+    ap.add_argument("--tanpa-koreksi", action="store_true", help="mode A0 sebelum koreksi 28-46s")
+    ap.add_argument("--out-dir", default=None)
     a = ap.parse_args()
 
-    pred_val, pred_test, info, durasi = latih_dan_prediksi(a.seed, a.final)
-    out = AKAR / "results" / NIM
+    koreksi = not a.tanpa_koreksi
+    pred_val, pred_test, info, durasi = latih_dan_prediksi(
+        a.seed,
+        a.final,
+        bidirectional=(a.arah == "bi"),
+        pooling=a.pooling,
+        clip_val=a.clip,
+        fitur_mode=a.fitur,
+        koreksi=koreksi,
+    )
+    out = Path(a.out_dir) if a.out_dir else (AKAR / "results" / NIM)
+    if not out.is_absolute():
+        out = AKAR / out
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "pred_val.npy", pred_val)
 
-    perintah = [
-        sys.executable, "-m", "src.common.evaluate",
-        "--nim", NIM, "--model", JALUR, "--seed", str(a.seed),
-        "--pred-val", str(out / "pred_val.npy"),
-        "--durasi", f"{durasi:.1f}", "--perangkat", a.perangkat,
-    ]
-    if pred_test is not None:
-        np.save(out / "pred_test.npy", pred_test)
-        perintah += ["--pred-test", str(out / "pred_test.npy")]
+    if koreksi:
+        perintah = [
+            sys.executable, "-m", "src.common.evaluate",
+            "--nim", NIM, "--model", JALUR, "--seed", str(a.seed),
+            "--pred-val", str(out / "pred_val.npy"),
+            "--durasi", f"{durasi:.1f}", "--perangkat", a.perangkat,
+            "--out", str(out / "metrics.json"),
+        ]
+        if pred_test is not None:
+            np.save(out / "pred_test.npy", pred_test)
+            perintah += ["--pred-test", str(out / "pred_test.npy")]
 
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
-    subprocess.run(perintah, check=True, cwd=AKAR, env=env)
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+        subprocess.run(perintah, check=True, cwd=AKAR, env=env)
 
     log = {
         "model": JALUR,
         "nim": NIM,
         "seed": a.seed,
         "tugas": data.TUGAS,
-        "arsitektur": "1-layer Bi-GRU(48/arah) + LayerNorm + MeanMaxPool(192) + MLP(192->64->4)",
+        "arsitektur": (
+            f"1-layer {'Bi-GRU(48/arah)' if a.arah == 'bi' else 'Uni-GRU(48)'} "
+            f"+ LayerNorm + Clamp(±{a.clip:g}) + {a.pooling} + MLP(->64->4)"
+        ),
         "epoch_maks": EPOCHS,
         "patience": PATIENCE,
         "durasi_detik": round(float(durasi), 1),
         **info,
-        "catatan": "Sprint 1 klasifikasi 4 latihan pada pose 33 titik asli 16 Nov; data uji P07-P08 tidak dipakai.",
+        "catatan": "Sprint 2 penyempurnaan RNN Bi-GRU (z-score clamp + validasi 3 seed) pada pose 33 titik 16 Nov; holdout P07-P08 tersegel.",
     }
     (out / "training_log.json").write_text(json.dumps(log, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 

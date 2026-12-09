@@ -1,16 +1,21 @@
 {
   "model": "rnn",
   "nim": "123450063",
-  "seed": 1,
+  "seed": 3,
   "tugas": "klasifikasi",
-  "arsitektur": "1-layer Bi-GRU(48/arah) + LayerNorm + MeanMaxPool(192) + MLP(192->64->4)",
+  "arsitektur": "1-layer Bi-GRU(48/arah) + LayerNorm + Clamp(±10) + meanmax + MLP(->64->4)",
   "epoch_maks": 110,
   "patience": 25,
-  "durasi_detik": 64.3,
-  "best_epoch": 2,
-  "best_val_macro_f1": 0.980513,
+  "durasi_detik": 38.3,
+  "best_epoch": 4,
+  "best_val_macro_f1": 0.981935,
   "best_val_acc": 0.982143,
   "parameter": 37572,
-  "latensi_ms": 15.843,
-  "catatan": "Sprint 1 klasifikasi 4 latihan pada pose 33 titik asli 16 Nov; data uji P07-P08 tidak dipakai."
+  "latensi_ms": 21.658,
+  "arah": "bi",
+  "pooling": "meanmax",
+  "clip": 10.0,
+  "fitur": "semua",
+  "koreksi": true,
+  "catatan": "Sprint 2 penyempurnaan RNN Bi-GRU (z-score clamp + validasi 3 seed) pada pose 33 titik 16 Nov; holdout P07-P08 tersegel."
 }
