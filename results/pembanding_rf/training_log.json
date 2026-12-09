@@ -1,55 +1,58 @@
 {
   "model": "non-dl-rf",
   "nim": "pembanding_rf",
-  "seed": 1,
+  "seed": 3,
   "tugas": "klasifikasi",
-  "arsitektur": "Ringkasan 5 statistik x 36 fitur pose (180 fitur) + RandomForestClassifier(200 pohon, min_samples_leaf=2)",
-  "parameter": 3266,
-  "n_pohon": 200,
-  "latensi_ms": 184.177,
-  "durasi_detik": 4.4,
-  "val_acc": 0.973214,
+  "arsitektur": "Ringkasan 5 stat x 36 fitur (180 fitur, subset=semua, cw=none) + RandomForestClassifier(200 pohon)",
+  "parameter": 3240,
+  "fitur": "semua",
+  "class_weight": "none",
+  "koreksi": true,
+  "latensi_ms": 103.328,
+  "durasi_detik": 3.4,
+  "val_macro_f1": 0.992186,
+  "val_acc": 0.991071,
   "top_fitur_biomekanik": [
     {
-      "fitur": "kelingking_L_rel_dy__mean",
-      "bobot": 0.048
-    },
-    {
-      "fitur": "telunjuk_R_dy__mean",
-      "bobot": 0.04075
-    },
-    {
       "fitur": "telunjuk_L_dy__mean",
-      "bobot": 0.03743
+      "bobot": 0.04215
+    },
+    {
+      "fitur": "kelingking_L_rel_dy__mean",
+      "bobot": 0.04086
     },
     {
       "fitur": "kelingking_R_rel_dy__mean",
-      "bobot": 0.03686
+      "bobot": 0.03952
     },
     {
       "fitur": "pergelangan_L_dy__mean",
-      "bobot": 0.03427
+      "bobot": 0.03863
     },
     {
       "fitur": "pergelangan_R_dy__mean",
-      "bobot": 0.02996
+      "bobot": 0.03834
     },
     {
-      "fitur": "telunjuk_R_dy__abs_diff_mean",
-      "bobot": 0.02565
+      "fitur": "telunjuk_L_dy__abs_diff_mean",
+      "bobot": 0.02749
     },
     {
-      "fitur": "sudut_siku_L__mean",
-      "bobot": 0.02544
-    },
-    {
-      "fitur": "hidung_dx__iqr90_10",
-      "bobot": 0.02044
+      "fitur": "telunjuk_R_dy__mean",
+      "bobot": 0.02641
     },
     {
       "fitur": "sudut_siku_R__mean",
-      "bobot": 0.01964
+      "bobot": 0.02516
+    },
+    {
+      "fitur": "telunjuk_R_dy__abs_diff_mean",
+      "bobot": 0.02434
+    },
+    {
+      "fitur": "telinga_R_dx__std",
+      "bobot": 0.02322
     }
   ],
-  "catatan": "Pembanding non-DL murni berbasis statistik biomekanik; data uji P07-P08 tidak dipakai."
+  "catatan": "Pembanding non-DL Sprint 2 berbasis statistik biomekanik pose; data uji P07-P08 tidak dipakai."
 }

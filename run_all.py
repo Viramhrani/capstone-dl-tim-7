@@ -1,13 +1,15 @@
-"""Satu perintah reproduksi tim — Tim 7 (Ruang Cerdas 5 Volt).
+"""Satu perintah reproduksi tim — Tim 7 (Ruang Cerdas 5 Volt, Sprint 2 — #26).
 
-    python run_all.py [--seeds 1] [--final] [--hanya <nim> ...] [--rakit-saja]
+    python run_all.py --seeds 1 2 3
+    python run_all.py [--seeds 1 2 3] [--final] [--hanya <nim> ...] [--rakit-saja]
 
-Menjalankan secara berurutan pada protokol data primer 16 Nov 2026:
-1. Baseline dosen (`src.common.baseline`)
-2. Pembanding non-DL biomekanik (`src.pembanding.fitur_sendi_rf`)
-3. Keempat model deep learning anggota (`models/<nim>/run.py`) untuk setiap seed
-4. Analisis kesalahan pada split validasi P05-P06 (`src.protokol.analisis_kesalahan`)
-5. Perakitan tabel perbandingan `reports/hasil_komparasi.md` dari `results/*/metrics.json`
+Menjalankan secara berurutan pada protokol data primer 16 Nov 2026 (status L2):
+1. Baseline dosen (`src.common.baseline`) untuk seluruh seed
+2. Pembanding non-DL biomekanik (`src.pembanding.fitur_sendi_rf`) untuk seluruh seed
+3. Keempat model deep learning anggota (`models/<nim>/run.py`) untuk seluruh seed
+4. Menyimpan ringkasan multi-seed `results/<kunci>/seeds_summary.json` (rerata ± sb)
+5. Analisis kesalahan & diagnostik kelas sulit (`src.protokol.analisis`)
+6. Perakitan tabel komparasi `reports/hasil_komparasi.md` dari berkas hasil valid
 """
 from __future__ import annotations
 
@@ -67,6 +69,40 @@ def _format_float(nilai: Any, digit: int = 2) -> str:
     return "-"
 
 
+def _simpan_ringkasan_seed(kunci: str, daftar: list[dict[str, Any]]) -> None:
+    if not daftar:
+        return
+    f1s = np.array([d["metrik"]["val_macro_f1"] for d in daftar], dtype=float)
+    accs = np.array([d["metrik"]["val_acc"] for d in daftar], dtype=float)
+    durs = np.array([float(d.get("durasi_detik", 0.0)) for d in daftar], dtype=float)
+    ringkas = {
+        "kunci": kunci,
+        "model": daftar[-1].get("model", ""),
+        "data_hash": daftar[-1].get("data_hash", ""),
+        "seeds": [int(d.get("seed", 0)) for d in daftar],
+        "n_seeds": len(daftar),
+        "val_macro_f1_mean": round(float(f1s.mean()), 6),
+        "val_macro_f1_std": round(float(f1s.std(ddof=0)), 6),
+        "val_acc_mean": round(float(accs.mean()), 6),
+        "val_acc_std": round(float(accs.std(ddof=0)), 6),
+        "durasi_mean_detik": round(float(durs.mean()), 2),
+        "per_seed": [
+            {
+                "seed": int(d.get("seed", 0)),
+                "val_macro_f1": float(d["metrik"]["val_macro_f1"]),
+                "val_acc": float(d["metrik"]["val_acc"]),
+                "durasi_detik": float(d.get("durasi_detik", 0.0)),
+                "n_val": int(d.get("n_val", 0)),
+                "n_test": int(d.get("n_test", 0)),
+            }
+            for d in daftar
+        ],
+    }
+    out = AKAR / "results" / kunci / "seeds_summary.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(ringkas, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def rakit_laporan(
     riwayat_seed: dict[str, list[dict[str, Any]]],
     urutan_kunci: list[str],
@@ -76,20 +112,27 @@ def rakit_laporan(
     analisis = _baca_json(AKAR / "reports" / "analisis_kesalahan.json") or {}
     model_analisis = analisis.get("model", {})
 
-    baris_utama: list[str] = []
-    if tugas == "klasifikasi":
-        baris_utama += [
-            "| Model / Anggota | Jalur | Seed | Val Macro-F1 | Val Acc | Voting Kondisi (14) | Parameter | Latensi (ms) | Durasi (s) | Perangkat |",
-            "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
-        ]
-    else:
-        baris_utama += [
-            "| Model / Anggota | Jalur | Seed | Val MAE | Val RMSE | Val R2 | Parameter | Latensi (ms) | Durasi (s) | Perangkat |",
-            "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
-        ]
+    # Muat ringkasan multi-seed tersimpan jika --rakit-saja dipakai
+    ringkas_map: dict[str, dict[str, Any]] = {}
+    for kunci in urutan_kunci:
+        if kunci in riwayat_seed and riwayat_seed[kunci]:
+            _simpan_ringkasan_seed(kunci, riwayat_seed[kunci])
+        s = _baca_json(AKAR / "results" / kunci / "seeds_summary.json")
+        if s is not None:
+            ringkas_map[kunci] = s
 
     semua_hash: set[str] = set()
     ada_test = False
+
+    baris_multi: list[str] = [
+        "| Model / Anggota | Jalur | Seeds | Val Macro-F1 (mean ± std) | Val Acc (mean ± std) | Voting Kondisi (14) | Parameter / Simpul | Latensi (ms) | Durasi Mean (s) |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    baris_akhir: list[str] = [
+        "| Model / Anggota | Jalur | Seed Aktif (`metrics.json`) | Val Macro-F1 | Val Acc | Perangkat |",
+        "|---|---|---:|---:|---:|---|",
+    ]
+
     for kunci in urutan_kunci:
         met = _baca_json(AKAR / "results" / kunci / "metrics.json")
         if met is None:
@@ -104,85 +147,59 @@ def rakit_laporan(
         seed = met.get("seed", "-")
         param_str = _format_int(log.get("parameter"))
         lat_str = _format_float(log.get("latensi_ms"), 2)
-        dur_str = _format_float(met.get("durasi_detik", 0.0), 1)
         perangkat = met.get("perangkat", "")
+        f1 = float(mt.get("val_macro_f1", float("nan")))
+        acc = float(mt.get("val_acc", float("nan")))
 
-        if tugas == "klasifikasi":
-            f1 = float(mt.get("val_macro_f1", float("nan")))
-            acc = float(mt.get("val_acc", float("nan")))
-            rk = model_analisis.get(kunci, {}).get("ringkas_kondisi")
-            if rk:
-                kond_str = f"{rk['kondisi_benar']}/{rk['kondisi_total']} ({rk['akurasi_kondisi']:.4f})"
-            else:
-                kond_str = "-"
-            baris_utama.append(
-                f"| {label} | `{jalur}` | {seed} | {f1:.4f} | {acc:.4f} | {kond_str} | "
-                f"{param_str} | {lat_str} | {dur_str} | {perangkat} |"
-            )
-        else:
-            mae = float(mt.get("val_mae", float("nan")))
-            rmse = float(mt.get("val_rmse", float("nan")))
-            r2 = float(mt.get("val_r2", float("nan")))
-            baris_utama.append(
-                f"| {label} | `{jalur}` | {seed} | {mae:.4f} | {rmse:.4f} | {r2:.4f} | "
-                f"{param_str} | {lat_str} | {dur_str} | {perangkat} |"
-            )
+        rk = model_analisis.get(kunci, {}).get("ringkas_kondisi")
+        kond_str = f"{rk['kondisi_benar']}/{rk['kondisi_total']} ({rk['akurasi_kondisi']:.4f})" if rk else "-"
 
-    bagian_multi_seed: list[str] = []
-    if any(len(v) > 1 for v in riwayat_seed.values()):
-        bagian_multi_seed += [
-            "",
-            "## Ringkasan Multi-Seed (Rerata ± Simpangan Baku)",
-            "",
-        ]
-        if tugas == "klasifikasi":
-            bagian_multi_seed += [
-                "| NIM / Anggota | Jalur | Jumlah Seed | Val Macro-F1 (mean ± std) | Val Acc (mean ± std) |",
-                "|---|---|---:|---:|---:|",
-            ]
-            for kunci, daftar in riwayat_seed.items():
-                if not daftar:
-                    continue
-                f1s = np.array([d["metrik"]["val_macro_f1"] for d in daftar], dtype=float)
-                accs = np.array([d["metrik"]["val_acc"] for d in daftar], dtype=float)
-                bagian_multi_seed.append(
-                    f"| {NAMA_ANGGOTA.get(kunci, kunci)} | `{daftar[-1].get('model', '')}` | {len(daftar)} | "
-                    f"{f1s.mean():.4f} ± {f1s.std():.4f} | {accs.mean():.4f} ± {accs.std():.4f} |"
-                )
+        rs = ringkas_map.get(kunci)
+        if rs and rs.get("n_seeds", 0) >= 1:
+            seeds_txt = ",".join(str(x) for x in rs["seeds"])
+            f1_ms = f"{rs['val_macro_f1_mean']:.4f} ± {rs['val_macro_f1_std']:.4f}"
+            acc_ms = f"{rs['val_acc_mean']:.4f} ± {rs['val_acc_std']:.4f}"
+            dur_ms = _format_float(rs.get("durasi_mean_detik"), 1)
         else:
-            bagian_multi_seed += [
-                "| NIM / Anggota | Jalur | Jumlah Seed | Val MAE (mean ± std) | Val RMSE (mean ± std) |",
-                "|---|---|---:|---:|---:|",
-            ]
-            for kunci, daftar in riwayat_seed.items():
-                if not daftar:
-                    continue
-                maes = np.array([d["metrik"]["val_mae"] for d in daftar], dtype=float)
-                rmses = np.array([d["metrik"]["val_rmse"] for d in daftar], dtype=float)
-                bagian_multi_seed.append(
-                    f"| {NAMA_ANGGOTA.get(kunci, kunci)} | `{daftar[-1].get('model', '')}` | {len(daftar)} | "
-                    f"{maes.mean():.4f} ± {maes.std():.4f} | {rmses.mean():.4f} ± {rmses.std():.4f} |"
-                )
+            seeds_txt = str(seed)
+            f1_ms = f"{f1:.4f} ± 0.0000"
+            acc_ms = f"{acc:.4f} ± 0.0000"
+            dur_ms = _format_float(met.get("durasi_detik", 0.0), 1)
+
+        baris_multi.append(
+            f"| {label} | `{jalur}` | `{seeds_txt}` | {f1_ms} | {acc_ms} | {kond_str} | "
+            f"{param_str} | {lat_str} | {dur_ms} |"
+        )
+        baris_akhir.append(
+            f"| {label} | `{jalur}` | {seed} | {f1:.4f} | {acc:.4f} | {perangkat} |"
+        )
 
     cocok_hash = semua_hash == {hash_aktif}
     status_hash = "KONSISTEN 100%" if cocok_hash else f"PERHATIAN: ditemukan hash berbeda {sorted(semua_hash)}"
-    status_test = "Data uji P07-P08 tersegel (`n_test = 0`, sesuai Sprint 1)" if not ada_test else "Mode `--final` aktif (`n_test > 0`)"
+    status_test = (
+        "Data uji holdout `P07-P08` tersegel (`n_test = 0`, patuh aturan Sprint 2)"
+        if not ada_test
+        else "Mode `--final` aktif (`n_test > 0`)"
+    )
 
     konten = [
-        "# Hasil Komparasi Tim 7 — Penghitung Repetisi Peregangan Meja Kerja (Ruang Cerdas 5 Volt)",
+        "# Hasil Komparasi Tim 7 — Sprint 2 (Ruang Cerdas 5 Volt)",
         "",
-        f"- **Tugas aktif:** `{tugas}` (4 latihan peregangan dari data primer asli sesi 16 Nov 2026)",
+        f"- **Tugas aktif:** `{tugas}` (4 latihan peregangan dari data primer asli sesi 16 Nov 2026, status protokol **L2**)",
         f"- **`data_hash` protokol beku:** `{hash_aktif}` ({status_hash})",
         f"- **Status data uji holdout:** {status_test}",
         "- **Split partisipan:** Latih `P01-P04` (224 klip), Validasi `P05-P06` (112 klip / 14 kondisi), Uji `P07-P08` (112 klip — belum disentuh).",
-        "- **Catatan pembanding non-DL:** kolom `Parameter` untuk `pembanding_rf` menunjukkan total simpul (*tree nodes*) pada 200 pohon keputusan.",
+        "- **Catatan pembanding non-DL:** kolom `Parameter / Simpul` untuk `pembanding_rf` menunjukkan total simpul (*tree nodes*) pada 200 pohon keputusan; pembanding non-DL & baseline menjadi batas bawah komparasi.",
         "",
-        "## Perbandingan Kinerja Validasi (P05-P06)",
+        "## 1. Perbandingan Kinerja Validasi Multi-Seed (`mean ± std`)",
         "",
-        *baris_utama,
-        *bagian_multi_seed,
+        *baris_multi,
         "",
-        "Rincian F1 per kelas, confusion matrix 4x4, kinerja `P05` vs `P06`, dan daftar kondisi validasi yang meleset tersedia pada `reports/analisis_kesalahan.md`.",
+        "## 2. Snapshot Berkas Baku `results/*/metrics.json` (Seed Terakhir Terverifikasi)",
+        "",
+        *baris_akhir,
+        "",
+        "Rincian F1 per kelas, confusion matrix 4x4, diagnostik pasangan sulit (`pergelangan ↔ angkat lengan` & `leher ↔ putar bahu`), dan kinerja `P05` vs `P06` tersedia pada `reports/analisis_kesalahan.md`.",
         "",
     ]
 
@@ -194,8 +211,8 @@ def rakit_laporan(
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--seeds", type=int, nargs="+", default=[1])
-    ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
+    ap.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
+    ap.add_argument("--final", action="store_true", help="pengumpulan akhir saja: DILARANG di Sprint 2")
     ap.add_argument("--hanya", nargs="*", default=None, help="NIM tertentu saja")
     ap.add_argument("--tanpa-baseline", action="store_true")
     ap.add_argument("--tanpa-pembanding", action="store_true")
@@ -211,12 +228,21 @@ def main() -> None:
     riwayat_seed: dict[str, list[dict[str, Any]]] = {}
     if not a.rakit_saja:
         if not a.tanpa_baseline:
-            jalankan([sys.executable, "-m", "src.common.baseline", "--seed", str(a.seeds[0])])
+            for s in a.seeds:
+                jalankan([sys.executable, "-m", "src.common.baseline", "--seed", str(s)])
+                hasil = _baca_json(AKAR / "results" / "baseline" / "metrics.json")
+                if hasil is not None:
+                    riwayat_seed.setdefault("baseline", []).append(hasil)
+
         if not a.tanpa_pembanding:
-            perintah_rf = [sys.executable, "-m", "src.pembanding.fitur_sendi_rf", "--seed", str(a.seeds[0])]
-            if a.final:
-                perintah_rf.append("--final")
-            jalankan(perintah_rf)
+            for s in a.seeds:
+                perintah_rf = [sys.executable, "-m", "src.pembanding.fitur_sendi_rf", "--seed", str(s)]
+                if a.final and s == a.seeds[-1]:
+                    perintah_rf.append("--final")
+                jalankan(perintah_rf)
+                hasil = _baca_json(AKAR / "results" / "pembanding_rf" / "metrics.json")
+                if hasil is not None:
+                    riwayat_seed.setdefault("pembanding_rf", []).append(hasil)
 
         for m in anggota:
             for s in a.seeds:
@@ -228,7 +254,7 @@ def main() -> None:
                 if hasil is not None:
                     riwayat_seed.setdefault(m.name, []).append(hasil)
 
-    jalankan([sys.executable, "-m", "src.protokol.analisis_kesalahan"])
+    jalankan([sys.executable, "-m", "src.protokol.analisis"])
 
     urutan_kunci = ["baseline", "pembanding_rf"] + [m.name for m in anggota]
     out = rakit_laporan(riwayat_seed, urutan_kunci)

@@ -1,0 +1,21 @@
+{
+  "model": "trf",
+  "nim": "123450070",
+  "seed": 3,
+  "tugas": "klasifikasi",
+  "arsitektur": "Patchify(5 frame -> 8 token) + Linear(->48) + SinPE + Clamp(±10) + 1-layer PreNorm TransformerEncoder(4 head) + MLP(96->48->4)",
+  "epoch_maks": 120,
+  "patience": 25,
+  "durasi_detik": 9.7,
+  "best_epoch": 4,
+  "best_val_macro_f1": 0.99093,
+  "best_val_acc": 0.991071,
+  "parameter": 32692,
+  "latensi_ms": 3.309,
+  "patch": 5,
+  "pakai_pe": true,
+  "clip": 10.0,
+  "fitur": "semua",
+  "koreksi": true,
+  "catatan": "Sprint 2 penyempurnaan Patchify Transformer (tetap ramping 32.692 param + z-score clamp) pada pose 33 titik 16 Nov; holdout P07-P08 tersegel."
+}

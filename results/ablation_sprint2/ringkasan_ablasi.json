@@ -1,0 +1,346 @@
+{
+  "a0_vs_a1": [
+    {
+      "jalur": "Non-DL RF",
+      "a0_f1": 0.1396,
+      "a1_f1": 0.9726,
+      "delta": 0.833
+    },
+    {
+      "jalur": "CNN (122450129)",
+      "a0_f1": 0.2149,
+      "a1_f1": 0.9725,
+      "delta": 0.7576
+    },
+    {
+      "jalur": "RNN (123450063)",
+      "a0_f1": 0.2391,
+      "a1_f1": 0.9805,
+      "delta": 0.7414
+    },
+    {
+      "jalur": "Transformer (123450070)",
+      "a0_f1": 0.2567,
+      "a1_f1": 0.9819,
+      "delta": 0.7252
+    },
+    {
+      "jalur": "Autoencoder (123450073)",
+      "a0_f1": 0.2688,
+      "a1_f1": 0.9819,
+      "delta": 0.7131
+    }
+  ],
+  "p0_vs_p1": [
+    {
+      "jalur": "Non-DL RF",
+      "p0_f1": 0.6863,
+      "p1_f1": 0.9726,
+      "delta": 0.2863
+    },
+    {
+      "jalur": "CNN (122450129)",
+      "p0_f1": 0.7927,
+      "p1_f1": 0.9725,
+      "delta": 0.1798
+    },
+    {
+      "jalur": "RNN (123450063)",
+      "p0_f1": 0.8718,
+      "p1_f1": 0.9805,
+      "delta": 0.1087
+    },
+    {
+      "jalur": "Transformer (123450070)",
+      "p0_f1": 0.8411,
+      "p1_f1": 0.9819,
+      "delta": 0.1408
+    }
+  ],
+  "cnn_ablation": [
+    {
+      "varian": "Sprint 1: BatchNorm1d + tanpa clamp",
+      "val_macro_f1": 0.9359,
+      "val_acc": 0.9375,
+      "param": 45636,
+      "latensi_ms": 3.809
+    },
+    {
+      "varian": "GroupNorm(8) tanpa clamp",
+      "val_macro_f1": 0.9451,
+      "val_acc": 0.9464,
+      "param": 45636,
+      "latensi_ms": 4.228
+    },
+    {
+      "varian": "Sprint 2 Final: GroupNorm(8) + clamp(±10) + multi-dilation (1,2,4)",
+      "val_macro_f1": 0.9725,
+      "val_acc": 0.9732,
+      "param": 45636,
+      "latensi_ms": 4.285
+    },
+    {
+      "varian": "Konvolusi standar dilation (1,1,1) + GroupNorm(8) + clamp(±10)",
+      "val_macro_f1": 0.9909,
+      "val_acc": 0.9911,
+      "param": 45636,
+      "latensi_ms": 2.287
+    },
+    {
+      "varian": "Fitur sudut saja (12 fitur) + GroupNorm(8)",
+      "val_macro_f1": 0.9816,
+      "val_acc": 0.9821,
+      "param": 41796,
+      "latensi_ms": 4.62
+    }
+  ],
+  "rnn_ablation": [
+    {
+      "varian": "Sprint 2 Final: Bi-GRU + MeanMax + clamp(±10)",
+      "val_macro_f1": 0.9805,
+      "val_acc": 0.9821,
+      "param": 37572,
+      "latensi_ms": 79.661
+    },
+    {
+      "varian": "Sprint 1: Bi-GRU + MeanMax tanpa clamp",
+      "val_macro_f1": 0.9805,
+      "val_acc": 0.9821,
+      "param": 37572,
+      "latensi_ms": 17.875
+    },
+    {
+      "varian": "Unidirectional GRU + MeanMax",
+      "val_macro_f1": 0.9909,
+      "val_acc": 0.9911,
+      "param": 18948,
+      "latensi_ms": 9.933
+    },
+    {
+      "varian": "Bi-GRU + h_last pooling",
+      "val_macro_f1": 0.9472,
+      "val_acc": 0.9464,
+      "param": 31428,
+      "latensi_ms": 18.224
+    },
+    {
+      "varian": "Bi-GRU + sudut pose saja (12 fitur)",
+      "val_macro_f1": 0.9896,
+      "val_acc": 0.9911,
+      "param": 30660,
+      "latensi_ms": 15.051
+    }
+  ],
+  "trf_ablation": [
+    {
+      "varian": "Sprint 2 Final: Patch=5 (8 token) + SinPE + clamp(±10)",
+      "val_macro_f1": 0.9819,
+      "val_acc": 0.9821,
+      "param": 32692,
+      "latensi_ms": 3.261
+    },
+    {
+      "varian": "Patch=1 (40 token per-frame) + SinPE",
+      "val_macro_f1": 1.0,
+      "val_acc": 1.0,
+      "param": 25780,
+      "latensi_ms": 3.474
+    },
+    {
+      "varian": "Patch=10 (4 token) + SinPE",
+      "val_macro_f1": 0.9819,
+      "val_acc": 0.9821,
+      "param": 41332,
+      "latensi_ms": 3.253
+    },
+    {
+      "varian": "Patch=5 tanpa Positional Encoding (NoPE)",
+      "val_macro_f1": 0.9639,
+      "val_acc": 0.9643,
+      "param": 32692,
+      "latensi_ms": 4.354
+    },
+    {
+      "varian": "Patch=5 + token sudut pose saja (12 fitur)",
+      "val_macro_f1": 0.9725,
+      "val_acc": 0.9732,
+      "param": 26932,
+      "latensi_ms": 3.413
+    }
+  ],
+  "ae_ablation": [
+    {
+      "varian": "Sprint 1: BatchNorm1d + latent=12 + w=0,30 tanpa clamp",
+      "val_macro_f1": 0.925,
+      "val_acc": 0.9286,
+      "val_recon_mse": 12.5607,
+      "param": 11932,
+      "latensi_ms": 2.289
+    },
+    {
+      "varian": "Sprint 2 Final: GroupNorm(4) + latent=12 + w=0,15 + clamp(±10)",
+      "val_macro_f1": 0.9819,
+      "val_acc": 0.9821,
+      "val_recon_mse": 0.8056,
+      "param": 11932,
+      "latensi_ms": 1.987
+    },
+    {
+      "varian": "GroupNorm(4) + w=0,00 (tanpa rekonstruksi)",
+      "val_macro_f1": 0.9818,
+      "val_acc": 0.9821,
+      "val_recon_mse": 1.1065,
+      "param": 11932,
+      "latensi_ms": 2.343
+    },
+    {
+      "varian": "GroupNorm(4) + w=0,30 (rekonstruksi lebih kuat)",
+      "val_macro_f1": 0.9819,
+      "val_acc": 0.9821,
+      "val_recon_mse": 0.8009,
+      "param": 11932,
+      "latensi_ms": 2.282
+    },
+    {
+      "varian": "GroupNorm(4) + bottleneck latent=8",
+      "val_macro_f1": 0.9831,
+      "val_acc": 0.9821,
+      "val_recon_mse": 0.793,
+      "param": 10672,
+      "latensi_ms": 2.398
+    },
+    {
+      "varian": "GroupNorm(4) + bottleneck latent=24",
+      "val_macro_f1": 0.9831,
+      "val_acc": 0.9821,
+      "val_recon_mse": 0.9546,
+      "param": 15712,
+      "latensi_ms": 1.888
+    }
+  ],
+  "non_dl_ablation": [
+    {
+      "varian": "RF 200 pohon — 36 fitur pose lengkap (180 stat), cw=None (baku)",
+      "val_macro_f1": 0.9726,
+      "val_acc": 0.9732,
+      "kompleksitas": 3266,
+      "latensi_ms": 69.13
+    },
+    {
+      "varian": "RF 200 pohon — 36 fitur pose lengkap, cw=balanced",
+      "val_macro_f1": 0.9831,
+      "val_acc": 0.9821,
+      "kompleksitas": 3256,
+      "latensi_ms": 80.23
+    },
+    {
+      "varian": "RF 200 pohon — 12 sudut pose saja (60 stat)",
+      "val_macro_f1": 0.9545,
+      "val_acc": 0.9554,
+      "kompleksitas": 4058,
+      "latensi_ms": 79.2
+    },
+    {
+      "varian": "RF 200 pohon — 24 koordinat relatif saja (120 stat)",
+      "val_macro_f1": 0.9896,
+      "val_acc": 0.9911,
+      "kompleksitas": 3434,
+      "latensi_ms": 84.97
+    },
+    {
+      "varian": "RBF-SVM ringan — 36 fitur pose lengkap (180 stat)",
+      "val_macro_f1": 0.8554,
+      "val_acc": 0.8661,
+      "kompleksitas": 81,
+      "latensi_ms": 4.57
+    },
+    {
+      "varian": "RBF-SVM ringan — 12 sudut pose saja (60 stat)",
+      "val_macro_f1": 0.9223,
+      "val_acc": 0.9286,
+      "kompleksitas": 81,
+      "latensi_ms": 4.38
+    }
+  ],
+  "lopo_non_uji": {
+    "non_dl_rf": {
+      "nama": "Non-DL RF",
+      "per_partisipan": {
+        "P01": 0.9844,
+        "P02": 1.0,
+        "P03": 0.8547,
+        "P04": 0.9844,
+        "P05": 0.9844,
+        "P06": 0.9758
+      },
+      "mean_f1": 0.9639,
+      "std_f1": 0.0494
+    },
+    "non_dl_svm": {
+      "nama": "Non-DL RBF-SVM",
+      "per_partisipan": {
+        "P01": 0.9844,
+        "P02": 1.0,
+        "P03": 0.8547,
+        "P04": 0.9036,
+        "P05": 0.8437,
+        "P06": 0.9758
+      },
+      "mean_f1": 0.927,
+      "std_f1": 0.0629
+    },
+    "122450129": {
+      "nama": "CNN (122450129)",
+      "per_partisipan": {
+        "P01": 0.9844,
+        "P02": 1.0,
+        "P03": 0.9028,
+        "P04": 1.0,
+        "P05": 0.9844,
+        "P06": 0.9772
+      },
+      "mean_f1": 0.9748,
+      "std_f1": 0.0333
+    },
+    "123450063": {
+      "nama": "RNN (123450063)",
+      "per_partisipan": {
+        "P01": 0.9844,
+        "P02": 1.0,
+        "P03": 0.9028,
+        "P04": 0.9188,
+        "P05": 0.9844,
+        "P06": 0.9758
+      },
+      "mean_f1": 0.961,
+      "std_f1": 0.0365
+    },
+    "123450070": {
+      "nama": "Transformer (123450070)",
+      "per_partisipan": {
+        "P01": 0.9844,
+        "P02": 1.0,
+        "P03": 0.8801,
+        "P04": 1.0,
+        "P05": 0.9686,
+        "P06": 1.0
+      },
+      "mean_f1": 0.9722,
+      "std_f1": 0.0427
+    },
+    "123450073": {
+      "nama": "Autoencoder (123450073)",
+      "per_partisipan": {
+        "P01": 0.9844,
+        "P02": 1.0,
+        "P03": 0.8851,
+        "P04": 0.9692,
+        "P05": 0.9844,
+        "P06": 1.0
+      },
+      "mean_f1": 0.9705,
+      "std_f1": 0.0396
+    }
+  },
+  "durasi_total_detik": 1366.9
+}
