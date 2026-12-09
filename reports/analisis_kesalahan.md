@@ -9,23 +9,23 @@
 
 | Model / NIM | Jalur | Val Macro-F1 | Val Acc (112 klip) | Acc P05 (56 klip) | Acc P06 (56 klip) | Voting Kondisi (14) |
 |---|---|---:|---:|---:|---:|---:|
-| `baseline` | `baseline` | 0.8848 | 0.8839 | 0.8929 | 0.8750 | 14/14 (1.0000) |
-| `pembanding_rf` | `non-dl-rf` | 0.9726 | 0.9732 | 0.9821 | 0.9643 | 14/14 (1.0000) |
-| `122450129` | `cnn` | 0.9359 | 0.9375 | 0.8929 | 0.9821 | 13/14 (0.9286) |
-| `123450063` | `rnn` | 0.9805 | 0.9821 | 0.9821 | 0.9821 | 14/14 (1.0000) |
-| `123450070` | `trf` | 0.9819 | 0.9821 | 0.9643 | 1.0000 | 14/14 (1.0000) |
-| `123450073` | `ae` | 0.9250 | 0.9286 | 0.8750 | 0.9821 | 13/14 (0.9286) |
+| `baseline` | `baseline` | 0.8601 | 0.8571 | 0.9107 | 0.8036 | 13/14 (0.9286) |
+| `pembanding_rf` | `non-dl-rf` | 0.9922 | 0.9911 | 0.9821 | 1.0000 | 14/14 (1.0000) |
+| `122450129` | `cnn` | 0.9909 | 0.9911 | 0.9821 | 1.0000 | 14/14 (1.0000) |
+| `123450063` | `rnn` | 0.9819 | 0.9821 | 0.9821 | 0.9821 | 14/14 (1.0000) |
+| `123450070` | `trf` | 0.9909 | 0.9911 | 0.9821 | 1.0000 | 14/14 (1.0000) |
+| `123450073` | `ae` | 0.9819 | 0.9821 | 0.9821 | 0.9821 | 14/14 (1.0000) |
 
 ## 2. F1 Per Kelas Latihan (Validasi P05-P06)
 
 | Model / NIM | angkat kedua lengan | peregangan pergelangan | putar bahu | putar leher pelan |
 |---|---:|---:|---:|---:|
-| `baseline` | 0.8889 | 0.8750 | 0.8621 | 0.9130 |
-| `pembanding_rf` | 0.9677 | 0.9583 | 0.9846 | 0.9796 |
-| `122450129` | 0.9846 | 0.9796 | 0.8955 | 0.8837 |
-| `123450063` | 1.0000 | 0.9583 | 0.9841 | 0.9796 |
-| `123450070` | 1.0000 | 0.9600 | 0.9677 | 1.0000 |
-| `123450073` | 0.9841 | 0.9600 | 0.8986 | 0.8571 |
+| `baseline` | 0.8533 | 0.8936 | 0.8000 | 0.8936 |
+| `pembanding_rf` | 0.9841 | 1.0000 | 0.9846 | 1.0000 |
+| `122450129` | 1.0000 | 0.9796 | 0.9841 | 1.0000 |
+| `123450063` | 1.0000 | 0.9600 | 0.9677 | 1.0000 |
+| `123450070` | 1.0000 | 0.9796 | 0.9841 | 1.0000 |
+| `123450073` | 1.0000 | 0.9600 | 0.9677 | 1.0000 |
 
 ## 3. Confusion Matrix dan Kondisi Validasi yang Meleset
 
@@ -34,18 +34,19 @@
 | Asli \ Prediksi | angkat_lengan | pergelangan | putar_bahu | putar_leher |
 |---|---:|---:|---:|---:|
 | angkat_lengan | 32 | 0 | 0 | 0 |
-| pergelangan | 1 | 21 | 1 | 1 |
-| putar_bahu | 4 | 3 | 25 | 0 |
-| putar_leher | 3 | 0 | 0 | 21 |
+| pergelangan | 1 | 21 | 0 | 2 |
+| putar_bahu | 8 | 2 | 22 | 0 |
+| putar_leher | 2 | 0 | 1 | 21 |
 
-- Voting kondisi (14/14): **tidak ada kondisi validasi yang salah diprediksi.**
+- Kondisi validasi yang meleset pada voting mayoritas 8 klip:
+  - Kondisi `#7` (`P06`): asli `putar bahu` → diprediksi `angkat kedua lengan` (klip benar `0/8`, suara prediksi `7/8`).
 
 ### `pembanding_rf` (`non-dl-rf`)
 
 | Asli \ Prediksi | angkat_lengan | pergelangan | putar_bahu | putar_leher |
 |---|---:|---:|---:|---:|
-| angkat_lengan | 30 | 1 | 1 | 0 |
-| pergelangan | 0 | 23 | 0 | 1 |
+| angkat_lengan | 31 | 0 | 1 | 0 |
+| pergelangan | 0 | 24 | 0 | 0 |
 | putar_bahu | 0 | 0 | 32 | 0 |
 | putar_leher | 0 | 0 | 0 | 24 |
 
@@ -57,24 +58,12 @@
 |---|---:|---:|---:|---:|
 | angkat_lengan | 32 | 0 | 0 | 0 |
 | pergelangan | 0 | 24 | 0 | 0 |
-| putar_bahu | 1 | 1 | 30 | 0 |
-| putar_leher | 0 | 0 | 5 | 19 |
-
-- Kondisi validasi yang meleset pada voting mayoritas 8 klip:
-  - Kondisi `#47` (`P05`): asli `putar leher pelan` → diprediksi `putar bahu` (klip benar `3/8`, suara prediksi `5/8`).
-
-### `123450063` (`rnn`)
-
-| Asli \ Prediksi | angkat_lengan | pergelangan | putar_bahu | putar_leher |
-|---|---:|---:|---:|---:|
-| angkat_lengan | 32 | 0 | 0 | 0 |
-| pergelangan | 0 | 23 | 0 | 1 |
 | putar_bahu | 0 | 1 | 31 | 0 |
 | putar_leher | 0 | 0 | 0 | 24 |
 
 - Voting kondisi (14/14): **tidak ada kondisi validasi yang salah diprediksi.**
 
-### `123450070` (`trf`)
+### `123450063` (`rnn`)
 
 | Asli \ Prediksi | angkat_lengan | pergelangan | putar_bahu | putar_leher |
 |---|---:|---:|---:|---:|
@@ -85,14 +74,35 @@
 
 - Voting kondisi (14/14): **tidak ada kondisi validasi yang salah diprediksi.**
 
+### `123450070` (`trf`)
+
+| Asli \ Prediksi | angkat_lengan | pergelangan | putar_bahu | putar_leher |
+|---|---:|---:|---:|---:|
+| angkat_lengan | 32 | 0 | 0 | 0 |
+| pergelangan | 0 | 24 | 0 | 0 |
+| putar_bahu | 0 | 1 | 31 | 0 |
+| putar_leher | 0 | 0 | 0 | 24 |
+
+- Voting kondisi (14/14): **tidak ada kondisi validasi yang salah diprediksi.**
+
 ### `123450073` (`ae`)
 
 | Asli \ Prediksi | angkat_lengan | pergelangan | putar_bahu | putar_leher |
 |---|---:|---:|---:|---:|
-| angkat_lengan | 31 | 0 | 1 | 0 |
+| angkat_lengan | 32 | 0 | 0 | 0 |
 | pergelangan | 0 | 24 | 0 | 0 |
-| putar_bahu | 0 | 1 | 31 | 0 |
-| putar_leher | 0 | 1 | 5 | 18 |
+| putar_bahu | 0 | 2 | 30 | 0 |
+| putar_leher | 0 | 0 | 0 | 24 |
 
-- Kondisi validasi yang meleset pada voting mayoritas 8 klip:
-  - Kondisi `#47` (`P05`): asli `putar leher pelan` → diprediksi `putar bahu` (klip benar `3/8`, suara prediksi `5/8`).
+- Voting kondisi (14/14): **tidak ada kondisi validasi yang salah diprediksi.**
+
+## 4. Diagnostik Pasangan Kelas Sulit (Sprint 2)
+
+| Model / NIM | Pasangan `pergelangan` ↔ `angkat lengan` (Tertukar / F1 Rata) | Pasangan `putar leher` ↔ `putar bahu` (Tertukar / F1 Rata) |
+|---|---:|---:|
+| `baseline` | 1 klip / `0.8735` | 1 klip / `0.8468` |
+| `pembanding_rf` | 0 klip / `0.9921` | 0 klip / `0.9923` |
+| `122450129` | 0 klip / `0.9898` | 0 klip / `0.9921` |
+| `123450063` | 0 klip / `0.9800` | 0 klip / `0.9839` |
+| `123450070` | 0 klip / `0.9898` | 0 klip / `0.9921` |
+| `123450073` | 0 klip / `0.9800` | 0 klip / `0.9839` |

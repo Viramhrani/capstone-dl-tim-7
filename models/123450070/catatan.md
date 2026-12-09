@@ -1,36 +1,44 @@
-# Catatan Model Patchify Transformer (NIM: 123450070 — Salsabila Putri Maharani)
+# Catatan Model Patchify Transformer (NIM: 123450070 — Salsabila Putri Maharani, Sprint 2 · `#22`)
 
-## Arsitektur Model (`PatchTransformerKlasifikasi`)
-- **Jalur:** Transformer (Patchify Pre-Norm Self-Attention — Modul 09)
-- **Masukan:** Klip pose 33 titik MediaPipe ter-ringkas `[N, 40, 36]` (`4,0` detik @ `10 fps`) dari sesi primer asli 16 Nov 2026.
-- **Struktur:**
-  1. **Patchify 5 frame (`0,5` detik/token):** mengubah `[B, 40, 36]` menjadi **`8` token** berukuran `180` (`5 × 36`). Kompleksitas matriks attention turun drastis dari `40×40 = 1.600` menjadi `8×8 = 64` sel.
-  2. **Proyeksi & Posisi:** `Linear(180 → 48) + LayerNorm(48)` + Sinusoidal Positional Encoding.
-  3. **Encoder:** `1` lapis `Pre-Norm TransformerEncoderLayer(d_model=48, nhead=4, dim_feedforward=96, dropout=0,15, activation="gelu", norm_first=True)` (`enable_nested_tensor=False`).
-  4. **Pooling & Kepala Klasifikasi:** `LayerNorm(48)` → `concat(mean, max)` (`96`) → `Linear(96 → 48) → GELU → Dropout(0,25) → Linear(48 → 4)`.
-- **Jumlah parameter:** **`32.692`** (`~128 KB` FP32) · **Latensi inferensi CPU:** **`3,06 ms/klip`** (tercepat di Tim 7!).
+## 1. Penyempurnaan Sprint 2
+Sesuai saran pembimbing (*"jangan membesarkan model; coba token sudut pose"*), `PatchTransformerKlasifikasi` tetap dijaga ramping pada **`32.692` parameter** (`Patchify 5 frame → 8 token`, `d_model=48`, `nhead=4`, `1` lapis `Pre-Norm TransformerEncoder`).
 
-## Alasan Optimizer, Loss, dan Early Stopping
-- **Optimizer:** `AdamW(lr=1e-3, weight_decay=1e-3)` + `CosineAnnealingLR(T_max=120)` + `clip_grad_norm_(2,0)`, `batch_size=32`.
-- **Loss:** `CrossEntropyLoss(label_smoothing=0,05)`.
-- **Early stopping:** maksimum `120` epoch, `patience=25`, checkpoint terbaik (`best_epoch = 6`) dipilih berdasarkan `val_macro_f1` pada `P05–P06`; data uji `P07–P08` tersegel (`n_test = 0`).
+Penyempurnaan di Sprint 2 (`models/123450070/run.py`):
+1. Menambahkan pemangkasan outlier ringan `torch.clamp(x, -10.0, 10.0)` di masukan untuk kestabilan antar-seed dan lintas-partisipan.
+2. Menyediakan sakelar ablation `--patch (1|5|10)`, `--tanpa-pe`, `--fitur (semua|sudut)`, dan `--tanpa-koreksi` (`A0 vs A1`).
+3. Menjalankan evaluasi 3 seed (`1, 2, 3`) dan validasi silang `LOPO-CV` 6 partisipan non-uji (`P01–P06`).
 
-## Regularisasi & Augmentasi
-- `Pre-Norm LayerNorm`, `attention/FFN dropout=0,15`, `head dropout=0,25`, `weight_decay=1e-3`, `label_smoothing=0,05`.
-- Augmentasi batch latih: geser waktu `±3` frame, skala `0,90–1,10`, derau Gaussian `0,03`, *channel dropout* `5%`.
+## 2. Tabel Ablation Sprint 2 (`seed = 1`, Holdout `P07–P08` Tersegel)
 
-## Hasil Sprint 1 (`seed = 1`, `data_hash = 6ba5043ae5c45b7be5631417843f7733`)
-| Pembanding | `val_macro_f1` | `val_acc` | Voting Kondisi (14) | Latensi (ms) |
-|---|---:|---:|---:|---:|
-| **Patchify Transformer (`123450070`)** | **0,9819** | **0,9821** | **14/14 (1,0000)** | **3,06** |
-| Baseline Starter (MLP) | 0,8848 | 0,8839 | 14/14 (1,0000) | - |
-| Pembanding Non-DL (RF 180 fitur) | 0,9726 | 0,9732 | 14/14 (1,0000) | 184,18 |
+| Kelompok Ablation | Varian | `val_macro_f1` | `val_acc` | Parameter | Latensi PyTorch (ms) |
+|---|---|---:|---:|---:|---:|
+| **A0 vs A1 (Wajib)** | `A0`: Sebelum koreksi geser (`lag=0`, tanpa buang ekor blok) | 0,2567 | 0,2500 | 32.692 | - |
+| **A0 vs A1 (Wajib)** | **`A1`: Koreksi jendela `28–46 s` + buang ekor blok (baku)** | **0,9819** | **0,9821** | 32.692 | 3,26 |
+| **P0 vs P1 (Utama)** | `P0`: Piksel `12×9` + beda gerak (`216` fitur @ `2 fps`, patch=2) | 0,8411 | 0,8482 | 44.788 | - |
+| **P0 vs P1 (Utama)** | **`P1`: Pose 33 titik MediaPipe (`36` fitur biomekanik)** | **0,9819** | **0,9821** | 32.692 | 3,26 |
+| **Ukuran Patch** | `Patch = 1` (`40` token per frame) + `SinPE` | 1,0000 | 1,0000 | 25.780 | 3,47 |
+| **Ukuran Patch** | **Sprint 2 Final: `Patch = 5` (`8` token) + `SinPE` + `clamp(±10)`** | **0,9819** | **0,9821** | 32.692 | 3,26 |
+| **Ukuran Patch** | `Patch = 10` (`4` token) + `SinPE` | 0,9819 | 0,9821 | 41.332 | 3,25 |
+| **Positional Encoding** | `Patch = 5` tanpa *Positional Encoding* (`NoPE`) | 0,9639 | 0,9643 | 32.692 | 4,35 |
+| **Token Sudut Pose** | `Patch = 5` + token `12` sudut pose saja | 0,9725 | 0,9732 | 26.932 | 3,41 |
 
-- **Peringkat #1 tim pada akurasi sekaligus latensi:** `F1 = 1,0000` pada `angkat kedua lengan` dan `putar leher pelan`, `1,0000` akurasi pada `P06` (`56/56` klip), `0,9643` pada `P05` (`54/56` klip), dan **`14/14` (`100%`)** voting kondisi — hanya `2` klip `putar bahu` yang sempat diprediksi `peregangan pergelangan`.
-- **Rencana ablasi Sprint 2:** (1) ukuran patch `5` vs `1` (tanpa patch) vs `10` frame, (2) dengan vs tanpa *positional encoding*, (3) 3 seed (`1, 2, 3`) dan ekspor ONNX untuk purwarupa Meja 5 Volt.
+**Kesimpulan satu kalimat per ablation:**
+- **A0 vs A1:** Koreksi `28–46 s` mengangkat F1 Transformer dari acak murni (`0,2567`) ke `0,9819` (`+0,7252`).
+- **P0 vs P1:** Masukan titik pose meningkatkan F1 sebesar `+0,1408` dibanding piksel sekaligus memangkas jumlah parameter dan menjaga privasi wajah.
+- **Positional Encoding:** Menghapus *Sinusoidal Positional Encoding* (`NoPE`) menurunkan F1 sebesar `-0,0180` (`0,9819 → 0,9639`), membuktikan urutan fase gerak krusial bagi *self-attention*.
+- **Patch & Token Sudut:** Seluruh ukuran patch (`1/5/10`) maupun token sudut murni (`0,9725`, `26.932` param) tetap sangat tinggi dan cepat (`~3,3 ms`), membuktikan arsitektur Patchify kecil tidak gagal di data kecil seperti ViT berbasis citra mentah.
 
-## Reproduksi
+## 3. Hasil Konfigurasi Akhir 3 Seed & LOPO-CV (`data_hash = 6ba5043ae5c45b7be5631417843f7733`, `n_test = 0`)
+
+| Evaluasi | Rincian | Macro-F1 (`mean ± std`) | Acc (`mean ± std`) | Voting Kondisi |
+|---|---|---:|---:|---:|
+| **Split Tetap 3 Seed (`P05–P06`)** | Seed 1: `0,9819`, Seed 2: `0,9818`, Seed 3: `0,9909` | **`0,9849 ± 0,0043`** *(**#1 DL split tetap!**)* | **`0,9851 ± 0,0042`** | **`14/14` (`1,0000`)** |
+| **LOPO-CV 6 Non-Uji (`P01–P06`)** | `P01=0,9844`, `P02=1,0000`, `P03=0,8801`, `P04=1,0000`, `P05=0,9686`, `P06=1,0000` | **`0,9722 ± 0,0427`** *(**#2 di tim!**)* | — | — |
+
+## 4. Reproduksi
 ```bash
 python models/123450070/run.py --seed 1
+python models/123450070/run.py --seed 2
+python models/123450070/run.py --seed 3
+python -m src.protokol.jalankan_ablasi_sprint2
 ```
-Keluaran: `results/123450070/metrics.json`, `pred_val.npy`, dan `training_log.json`.
