@@ -1,0 +1,15 @@
+no,partisipan,latihan,ulangan,durasi_jendela_s,tipe_gerak,acuan_audit_kurva,penghitung_a,penghitung_b,status_verifikasi,catatan_audit_visual
+1,P06,peregangan pergelangan,2,18.0,tahan_bertahap,2,,,draf_audit_kurva_pose,Dua fase tahanan pergelangan bergantian (transisi t=4.5s dan t=13.5s) bukan osilasi 10 kali
+2,P06,putar leher pelan,1,18.0,siklus_berulang,8,,,draf_audit_kurva_pose,8 puncak putaran kepala jelas pada kepala_yaw/hidung_dx (t=2.2..15.5s)
+3,P06,putar leher pelan,2,18.0,siklus_berulang,6,,,draf_audit_kurva_pose,6 siklus putar leher sangat rapi dan teratur (periode ~2.7s)
+4,P06,angkat kedua lengan,2,18.0,tahan_isometrik,2,,,draf_audit_kurva_pose,Lengan ditahan di atas kepala hampir sepanjang jendela dengan 1 penurunan singkat di t=5.2s
+5,P06,angkat kedua lengan,1,18.0,tahan_isometrik,1,,,draf_audit_kurva_pose,1 angkatan tahanan statis di awal (t=0..7.5s) lalu diturunkan bertahap
+6,P06,putar bahu,1,18.0,siklus_berulang,9,,,draf_audit_kurva_pose,9 puncak putar bahu teratur pada -siku_dy (t=3.2..15.3s) setelah awalan statis
+7,P06,putar bahu,2,18.0,siklus_berulang,9,,,draf_audit_kurva_pose,9 siklus putar bahu sangat bersih pada -siku_dy (t=1.4..17.7s)
+41,P05,angkat kedua lengan,2,18.0,tahan_isometrik,2,,,draf_audit_kurva_pose,2 fase angkatan lengan terpisah (t=0..5.5s dan t=14.5..18.0s)
+42,P05,putar bahu,2,18.0,siklus_berulang,11,,,draf_audit_kurva_pose,11 siklus putar bahu pada -siku_dy mulai t=3.3s hingga t=17.5s
+43,P05,angkat kedua lengan,1,18.0,tahan_isometrik,1,,,draf_audit_kurva_pose,1 angkatan tahanan isometrik penuh sejak t=1.5s hingga akhir jendela 18.0s
+44,P05,putar bahu,1,18.0,siklus_berulang,16,,,draf_audit_kurva_pose,16 siklus putar bahu ritmis cepat (periode ~1.1s sepanjang 18s)
+45,P05,peregangan pergelangan,2,18.0,siklus_berulang,18,,,draf_audit_kurva_pose,18 ayunan cepat pergelangan mulai t=1.5s hingga t=18.0s pada sudut_pergelangan
+46,P05,peregangan pergelangan,1,18.0,siklus_berulang,20,,,draf_audit_kurva_pose,20 ayunan cepat pergelangan sepanjang 18.0s pada sudut_pergelangan
+47,P05,putar leher pelan,1,18.0,siklus_berulang,6,,,draf_audit_kurva_pose,6 osilasi pelan putar leher + 2 lonjakan spike landmark tunggal di t=7.9s dan t=16.8s
